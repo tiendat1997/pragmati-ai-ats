@@ -8,6 +8,7 @@ export async function GET() {
   const s = await store();
   return NextResponse.json({
     ok: true,
+    version: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
     store: s.kind,
     mongoConfigured: Boolean(process.env.MONGODB_URI),
     llm: process.env.ANTHROPIC_API_KEY ? "anthropic" : "mock",
