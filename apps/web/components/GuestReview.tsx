@@ -2,17 +2,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { BAND_META, type ConfidenceBand } from "@pragmati/core/client";
 import { TENANTS } from "@pragmati/tenants";
-import { fmtMs } from "@/lib/client";
-import { themeVars } from "./Shell";
+import { themeVars } from "@/lib/theme";
 
 interface GuestCand {
+  applicationId: string;
+  stage: string;
   candidateId: string;
   displayName: string;
   headline: string;
   yearsExperience: number;
-  score: number;
-  band: ConfidenceBand;
-  bandLabel: string;
+  score: number | null;
+  band: ConfidenceBand | null;
   matched: { skill: string; page: number; snippet: string }[];
   missing: string[];
   decision: { decision: string; at: string } | null;
@@ -42,17 +42,13 @@ export function GuestReview({ token }: { token: string }) {
     load();
   }, [load]);
 
-  async function decide(candidateId: string, decision: "approved" | "rejected") {
-    setBusy(candidateId);
+  async function decide(applicationId: string, decision: "approved" | "rejected") {
+    setBusy(applicationId);
     try {
-      const res = await fetch(`/api/guest/${token}/decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ candidateId, decision }) });
+      const res = await fetch(`/api/guest/${token}/decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ applicationId, decision }) });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      setMsg(
-        j.handoff
-          ? `Thanks — interview approved. Silico's Bench ERP was notified via signed webhook (${j.handoff.status}, ${fmtMs(j.handoff.latencyMs)}).`
-          : `Thanks — your decision (${decision}) was recorded.`,
-      );
+      setMsg(decision === "approved" ? (j.authorized ? "Thanks — approved. The recruiter has been cleared to make the offer." : "Thanks — your approval was recorded.") : "Thanks — your decision was recorded and returned to the recruiter.");
       await load();
     } catch (e) {
       setMsg((e as Error).message);
@@ -100,7 +96,7 @@ export function GuestReview({ token }: { token: string }) {
                   <div>
                     <strong>{c.displayName}</strong> <span className="muted">· {c.headline} · {c.yearsExperience} yrs</span>
                   </div>
-                  <span className={`band ${c.band}`}>{BAND_META[c.band].label} · {c.score.toFixed(2)}</span>
+                  {c.band ? <span className={`band ${c.band}`}>{BAND_META[c.band].label} · {c.score?.toFixed(2)}</span> : <span className="chip">Not AI-screened</span>}
                 </div>
                 <div style={{ marginTop: 8 }}>
                   {c.matched.map((m, i) => (
@@ -109,12 +105,12 @@ export function GuestReview({ token }: { token: string }) {
                   {c.missing.map((m) => <div key={m} className="ev miss">Not evidenced: {m}</div>)}
                 </div>
                 <div className="row" style={{ marginTop: 10 }}>
-                  {c.decision ? (
-                    <span className={`chip ${c.decision.decision === "approved" ? "ok" : "bad"}`}>Your decision: {c.decision.decision}</span>
+                  {c.decision || c.stage !== "in_review" ? (
+                    <span className={`chip ${c.decision?.decision === "approved" ? "ok" : c.decision ? "bad" : ""}`}>{c.decision ? `Decision: ${c.decision.decision}` : "No longer awaiting review"}</span>
                   ) : (
                     <>
-                      <button className="btn primary" disabled={busy === c.candidateId} onClick={() => decide(c.candidateId, "approved")}>Approve for interview</button>
-                      <button className="btn" disabled={busy === c.candidateId} onClick={() => decide(c.candidateId, "rejected")}>Not a fit</button>
+                      <button className="btn primary" disabled={busy === c.applicationId} onClick={() => decide(c.applicationId, "approved")}>Approve for interview</button>
+                      <button className="btn" disabled={busy === c.applicationId} onClick={() => decide(c.applicationId, "rejected")}>Not a fit</button>
                     </>
                   )}
                 </div>

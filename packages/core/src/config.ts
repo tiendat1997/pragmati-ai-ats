@@ -39,6 +39,7 @@ export interface Persona {
 
 export interface TenantConfig {
   tenantId: TenantId;
+  idPrefix: string; // requisition id prefix, e.g. CB-REQ / SIL-DEM
   name: string;
   mode: TenantMode;
   segment: string;
@@ -60,6 +61,15 @@ export interface TenantConfig {
     shortlist: string;
     handoffCta: string;
     approvalTitle: string;
+    stageLabels: Partial<Record<"sourced" | "screening" | "shortlisted" | "in_review" | "offer" | "hired" | "rejected" | "withdrawn", string>>;
+    handoffSystemName: string;
+    heldMessage: string;
+  };
+  /** Hiring rules expressed as data, read by the shared core. */
+  hiring: {
+    requiresNationalId: boolean;
+    requiresBranchCode: boolean;
+    placementLocksCandidate: boolean; // placing withdraws active applications in other pods
   };
   kpis: {
     baselineLabel: string;

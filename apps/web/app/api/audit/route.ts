@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { handle, resolveActor, store } from "@/lib/server";
+import { apiUser } from "@/lib/auth";
+import { handle, repo } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/audit — append-only, hash-chained decision log (SBV-exportable JSON). */
+/** GET /api/audit — hash-chained audit log for the caller's organisation (or platform). */
 export const GET = handle(async (req: Request) => {
-  const { cfg } = resolveActor(req);
-  const s = await store();
-  return NextResponse.json({ entries: await s.listAudit(cfg.tenantId, 200) });
+  const u = await apiUser(req, "audit.view");
+  const r = await repo();
+  return NextResponse.json({ entries: await r.listAudit(u.tenantId ?? "platform", 200) });
 });

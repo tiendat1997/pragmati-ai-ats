@@ -7,6 +7,7 @@ import type { TenantConfig } from "@pragmati/core/client";
  */
 export const carbonBank: TenantConfig = {
   tenantId: "carbon_bank",
+  idPrefix: "CB-REQ",
   name: "Carbon Bank Vietnam",
   mode: "hcm_coupled",
   segment: "Strategic Regulated & High-Velocity",
@@ -49,7 +50,11 @@ export const carbonBank: TenantConfig = {
     shortlist: "Priority Shortlist",
     handoffCta: "Send to VN-PaySync onboarding",
     approvalTitle: "Matrix approval — Branch + Risk Committee (parallel)",
+    stageLabels: { in_review: "Matrix approval", offer: "Offer", hired: "Hired" },
+    handoffSystemName: "PeopleCore / VN-PaySync",
+    heldMessage: "Held: VN-PaySync 48h payroll lock — released automatically when the lock lifts",
   },
+  hiring: { requiresNationalId: true, requiresBranchCode: true, placementLocksCandidate: false },
   kpis: { baselineLabel: "Time-to-Offer", baselineValue: 46, targetValue: 24, unit: "days", lagging: "$285K renewal defended" },
   compliance: ["Vietnam Decree 13 (PDPA)", "SBV Circular 09", "VN-PaySync 48h payroll lock", "exec_band_L9 isolation"],
   costPerEvalTargetUsd: 0.08,

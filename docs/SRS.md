@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Document** | SRS-FDE-ATS-001 · v1.0 · 12 Dec 2026 |
+| **Document** | SRS-FDE-ATS-001 · v2.0 · 12 Dec 2026 (v2: real sign-in, roles and end-to-end recruiting workflows) |
 | **Product** | Pragmati TalentFlow AI-Native ATS (FEAT-06) + Hexagonal Integration Mesh (FEAT-07) |
 | **Pilots** | Carbon Bank (hcm_coupled, $285K renewal) · Silico (standalone, $135K new ACV) |
 | **Author role** | Forward Deployed Engineer, FDE Task Force Cohort 01 |
@@ -25,7 +25,7 @@
 | CLUE-4 | Linear single-manager approval + seat-gated reviewer links (HTTP 403) → 64% of Carbon Bank reqs in an offline `.xlsm`, 310+ unbilled AM hrs/month | both |
 | Extract | `MAX_CHARS = 4096` slice drops page 2+ → 62% of senior bilingual CVs score < 45% | Silico |
 
-UXR-04 **refuted H4** ("banks and offshore agencies need two vertical ATS products"): Carbon Bank Risk reviewers and Silico's US/EU client leads hit the *identical* 403 wall and want the *identical* seat-less review portal. That is the empirical basis for a **63.8% shared core** (69.8% for Carbon Bank, 72.1% for Silico), with each client's real differences isolated to configuration and three port adapters.
+UXR-04 **refuted H4** ("banks and offshore agencies need two vertical ATS products"): Carbon Bank Risk reviewers and Silico's US/EU client leads hit the *identical* 403 wall and want the *identical* seat-less review portal. That is the empirical basis for a **66.7% shared core** (73.6% for Carbon Bank, 74.4% for Silico), with each client's real differences isolated to configuration and three port adapters.
 
 **Impact equations**
 
@@ -44,7 +44,9 @@ This SRS defines the business, user, functional, non-functional and AI-governanc
 ### 1.2 Scope
 **In scope:** requisition intake (workbench and ERP API), bulk CV ingestion and full multi-page extraction, async AI screening (Tier-1 deterministic → LLM top-K re-rank), evidence-cited explanations, confidence bands with HITL, seat-less guest review, approval topologies (parallel matrix quorum; guest client sign-off), post-offer hand-off (VN-PaySync with 48 h lock; Bench ERP signed webhook), per-tenant feature flags and kill-switch, telemetry, audit log, and FinOps controls.
 
-**Out of scope (pilot):** candidate-facing application portal, interview scheduling, offer-letter generation, payroll computation, a real OCR pipeline (scanned pages are flagged, not OCR'd), SSO federation (the prototype uses a persona stub; see ADR-005), and production SFTP connectivity to VN-PaySync (it is mocked).
+**Also in scope (v2):** email/password sign-in for each customer's staff with role-based permissions; tenant user administration; requisition management; talent pool with PDF CV upload and job-board import (dedupe on email/phone); a pipeline board with guarded stage moves; an approvals inbox for approvers; offers with HCM validation, payroll-lock hold/release, retry and cancel; per-tenant AI controls; and an audit log.
+
+**Out of scope (pilot):** candidate-facing application portal, interview scheduling, offer-letter generation, payroll computation, a real OCR pipeline (scanned pages are flagged, not OCR'd), SSO federation (email/password now; OIDC/SAML mapping planned for Phase 0, ADR-005), and production SFTP connectivity to VN-PaySync (it is mocked).
 
 ### 1.3 Definitions
 | Term | Meaning |
@@ -165,8 +167,8 @@ Carbon Bank starts in week 4, after SH-4 signs off on guardrails G-1…G-6 again
 Format: **ID — requirement.** *Acceptance criteria* (Given/When/Then). → trace.
 
 ### 6.1 Tenancy and identity
-- **FR-01 — Every API call is tenant-scoped; there is no default tenant.** *Given* a request without a valid `x-tenant`, *then* HTTP 401. *Given* a persona from another tenant, *then* HTTP 403. → `lib/server.ts#resolveActor`
-- **FR-02 — Roles, claims and pod scope resolve server-side** from tenant config (a client cannot grant itself `hr_exec_comp_authorized`). → ADR-005
+- **FR-01 — Every page and API call requires a signed-in session; tenant comes from the user record, never the request.** *Given* no session, *then* pages redirect to /login and APIs return 401. → `lib/auth.ts`
+- **FR-02 — Roles, claims and pod scope are stored on the user and administered by the tenant admin** (a client cannot grant itself `hr_exec_comp_authorized`). → FR-70–73, ADR-005
 - **FR-03 — Approver and guest roles never see legal names.** → `lib/views.ts`, `maskName`
 
 ### 6.2 Requisitions
@@ -194,7 +196,7 @@ Format: **ID — requirement.** *Acceptance criteria* (Given/When/Then). → tra
 
 ### 6.5 Human-in-the-loop
 - **FR-40 — Bands:** A ≥ 0.80, B ≥ 0.55, C ≥ 0.30, else D (thresholds are tenant config; see Open Question OQ-1). Band A is auto-tagged only.
-- **FR-41 — No autonomous rejection.** A rejection requires a human and a reason of ≥ 20 characters (HTTP 422 otherwise).
+- **FR-41 — No autonomous rejection.** A rejection is a human pipeline move with a reason code (skills gap, experience, compensation, declined, filled, failed interview, other); "other" needs ≥ 20 characters of explanation.
 - **FR-42 — Overrides are justified.** Shortlisting a Band C/D candidate requires a justification of ≥ 20 characters.
 - **FR-43 — Only HITL-shortlisted candidates can be shared externally.**
 
@@ -211,6 +213,25 @@ Format: **ID — requirement.** *Acceptance criteria* (Given/When/Then). → tra
 - **FR-62 — Hash-chained append-only audit log** for screening runs, HITL decisions, votes, flags, guest links and hand-offs.
 - **FR-63 — Impact panel** computed at read time from telemetry: cost per run and per eval, cache hit rate, ack latency, fallbacks, guest 403 rate, override rate, webhook latency, and gross margin at the measured cost.
 
+### 6.8 Identity, access and administration (v2)
+- **FR-70 — Email/password sign-in for every staff member.** Passwords are hashed with scrypt (per-user salt). Sessions are HMAC-signed HttpOnly cookies (8 h) carrying a session version, so a password change, deactivation or role change signs the user out everywhere. After 5 failed attempts the account is locked for 10 minutes; error messages never reveal whether an email exists. → `packages/core/src/auth.ts`, `apps/web/lib/auth.ts`, `app/actions.ts#loginAction`
+- **FR-71 — Role-based permissions** (one matrix for all tenants): talent admin, recruiter, HR executive (read-only + audit), hiring manager, branch manager, risk committee, Pragmati platform admin. Every page and server action checks the permission; data scope (tenant, pod, confidentiality tier) is enforced separately at query time. → `packages/core/src/permissions.ts`
+- **FR-72 — Pragmati platform staff operate tenants but never see candidate data** (no tenant on their account).
+- **FR-73 — Talent admins manage their own users:** invite with a one-time temporary password, change role/pod, reset password, deactivate. They cannot change their own access.
+- **FR-74 — Users can change their password** (≥ 10 characters, letters + digit).
+
+### 6.9 Recruiting workflows (v2)
+- **FR-80 — Requisitions:** create (Carbon Bank: against a budgeted PeopleCore position and branch; Silico: for a client pod — recruiters only for their own pod), edit, put on hold, close. Silico's Bench ERP can create demand through a signed, idempotent API (`POST /api/v1/erp/requisitions`).
+- **FR-81 — Talent pool:** search by text, exact skill and availability; profiles with full multi-page CV viewer, sources, consent status and pipelines. Contacts are shown only to recruiters and admins.
+- **FR-82 — Add candidate** by form with PDF/TXT CV upload (every PDF page extracted, ≤ 8 MB). Duplicates are refused on normalised email or phone with a link to the existing profile; restricted matches are never revealed.
+- **FR-83 — Board import** (ITviec JSON, TopDev CSV, LinkedIn CSV, generic CSV): idempotent per file, merges duplicates, routes incomplete or ambiguous rows to "needs review", never invents consent, and optionally adds everyone to a requisition.
+- **FR-84 — Pipeline board** per requisition: Sourced → Screening → Shortlisted → In review (Matrix approval / Client review) → Offer → Hired/Placed, plus Rejected/Withdrawn with re-open. Moves are conditional updates (no lost updates). Guards: rejection reason required; Band C/D shortlist needs a justification; Offer only when the approval policy is satisfied; Hired only through the hand-off.
+- **FR-85 — AI screening from the requisition** updates each card's score and band and moves Sourced → Screening; Band A is tagged "AI priority" only.
+- **FR-86 — Approvals inbox:** approvers see only the items waiting on their own node, with masked identity and cited evidence. Each re-review starts a new approval round.
+- **FR-87 — Offers:** start date plus the tenant's HCM-required fields. PeopleCore validates CCCD format, workforce duplicates, in-flight duplicates and branch codes. A rejected national ID is never stored. Hand-off results are delivered, held (payroll lock; released automatically when the lock lifts), or failed (retry). Cancel is allowed before delivery.
+- **FR-88 — Placement lock (Silico, config `placementLocksCandidate`):** placing a candidate marks them placed and withdraws their active applications in other pods.
+- **FR-89 — Pod-private notes** on candidate profiles.
+
 ---
 
 ## 7. Non-functional requirements
@@ -225,6 +246,7 @@ Format: **ID — requirement.** *Acceptance criteria* (Given/When/Then). → tra
 | NFR-06 | Privacy | Decree 13 / GDPR: PII never in prompts, telemetry, or guest views; VN residency (`vn-hcm-1`) in production | Telemetry PII test passes |
 | NFR-07 | Explainability | 100% of matched claims cite a page and span | Evidence contract FR-26 |
 | NFR-08 | AI quality | ≥ 98% pass on the golden eval suite before production | 21/21 executable cases pass |
+| NFR-14 | Access control | Every route authenticated; least privilege per role; sessions revocable | 401 on APIs, redirects on pages; E2E role checks |
 | NFR-09 | Accessibility | WCAG AA contrast; keyboard focus; `aria-live` progress | CSS tokens, focus rings |
 | NFR-10 | VDI | No WebGL or continuous heavy polling; ≤ 60 rows rendered; works at 1366×768 | Compact Carbon Bank density; poll only while the Inspector is open |
 | NFR-11 | i18n | UTF-8 NFC Vietnamese diacritics end-to-end | EVAL-04 passes |
@@ -237,13 +259,18 @@ Format: **ID — requirement.** *Acceptance criteria* (Given/When/Then). → tra
 
 | Collection | Key fields | Indexes |
 |---|---|---|
-| `requisitions` | tenantId, requisitionId, mode-specific `hcmPositionId?` / `podId?`, confidentialityTier, skills[] | `{tenantId, requisitionId}` unique |
-| `candidates` | tenantId, candidateId, requisitionIds[], podId?, exclusivityLock, confidentialityTier, pages[] | `{tenantId, requisitionIds, confidentialityTier, podId}` (security columns first-class, fixes CLUE-3) |
+| `users` | userId, tenantId (null = Pragmati staff), email, role, podId?, claims[], passwordHash (scrypt), sessionVersion, active, failedLogins, lockedUntil | `{email}` unique |
+| `requisitions` | tenantId, requisitionId, mode-specific `hcmPositionId?` / `podId?`, confidentialityTier, skills[], status, ownerId, externalRef (ERP id) | `{tenantId, requisitionId}` unique |
+| `applications` | applicationId, requisitionId, candidateId, stage, history[] (from, to, by, at, reasonCode, note), score, band, aiTag | `{tenantId, requisitionId}`, `{tenantId, candidateId}` |
+| `notes` | candidateId, podId (pod-private), author, body | `{tenantId, candidateId}` |
+| `offers` | applicationId, startDate, nationalId (only if valid; masked in UI), branchCode, status (rejected/held/delivered/failed/cancelled), attempts, lastHandoff | `{tenantId, status}` |
+| `imports` | jobId, source, idempotencyKey, created, merged, needsReview[] | `{tenantId, idempotencyKey}` |
+| `candidates` | tenantId, candidateId, email/phone (+ normalised copies for dedupe), skills[], consent, availability, sources[], podId?, exclusivityLock, confidentialityTier, pages[] | `{tenantId, requisitionIds, confidentialityTier, podId}` (security columns first-class, fixes CLUE-3) |
 | `evaluations` | evaluationId, runId, score, band, path, matched[], missing[], guardrails[], extraction, costUsd, decision? | `{tenantId, requisitionId, createdAt}` |
 | `score_cache` | key (sha256), score, matchedSkills, modelVersion | TTL 30 d |
 | `flags` | tenantId, flags | — |
 | `events` | schemaVersion, name, tenantId, at, properties (IDs/counts only) | `{tenantId, at}`, TTL 90 d |
-| `approvals` | node, decision, actor, decisionHash | `{tenantId, requisitionId}` |
+| `approvals` | applicationId, round, node, decision, actor, comment, decisionHash | `{tenantId, applicationId}` |
 | `handoffs` | target, status, latencyMs, signature | `{tenantId, at}` |
 | `audit_log` | action, actor, detail, hash (chained) | `{tenantId, at}` |
 
@@ -256,7 +283,7 @@ The API contract is in `docs/api/openapi.yaml`.
 - **Blended compact-model pricing:** $1 per 1M input tokens and $5 per 1M output tokens (`finops.ts`). A typical re-rank uses ~1.2K input and ~120 output tokens ≈ **$0.0018** with the mock; a real 2–3 page CV ≈ $0.004.
 - **Run** = ~100 CVs, top-K 20 → ≤ 20 LLM calls ≈ **$0.08 worst case**; 80%+ of CVs are $0 (Tier-1); re-runs are cached.
 - **Margin model** (`impact.ts`, data-room tenant rows): Silico ≈ TEN-302 ($11,250 MRR, 1,420 runs, $1,280 infra, $1,938 support) → **19.4% → 70.4%**. Carbon Bank ≈ TEN-301 → **56.9% → 73.0%**. AI COGS saved: **$5.7K + $3.8K per month**.
-- **Pragmati R&D leverage:** onboarding client #2 costs ~17 effort points (config + adapters) versus ~61 for a fork, a **~72% saving** that recurs for every future client and for every security or model patch.
+- **Pragmati R&D leverage:** onboarding client #2 costs ~22 effort points (config + adapters) versus ~86 for a fork, a **~74% saving** that recurs for every future client and for every security or model patch.
 - **Expansion:** $420K pilot ACV ($285K defended + $135K new) unlocks the $1.8M standalone pipeline, which has the same profile as Silico (zero-HCM path proven).
 
 ---
@@ -337,3 +364,5 @@ Ports and adapters (see `docs/ARCHITECTURE.md`). The core never branches on tena
 | FR-51/53 | `packages/adapters/src/approval.ts`, `handoff.ts` | EVAL-15/16 |
 | FR-54 | `handoff.ts`, `api/mock/bench-erp/webhook` | smoke (27 ms) |
 | Shared core 60–75% | `manifest.ts` | `guardrails.test.ts` mandate test |
+| FR-70/71 | `auth.ts`, `permissions.ts`, `lib/auth.ts` | `workflow.test.ts` (auth, matrix), E2E sign-in checks |
+| FR-80–89 | `lib/workflow.ts`, `app/actions.ts`, `packages/db/src/repo.ts` | `repo.test.ts` (scoping, conditional moves, notes), E2E (31 browser checks) |

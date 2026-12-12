@@ -4,14 +4,14 @@ info:
   version: 1.0.0
   description: |
     Multi-tenant API shared by Carbon Bank (hcm_coupled) and Silico (standalone).
-    Every internal call carries `x-tenant` and `x-persona`; role/claims/pod are resolved server-side.
-    Guest endpoints authenticate with an HMAC review token in the path instead.
+    Staff UI actions are Next.js server actions (session cookie). This file documents the HTTP endpoints:
+    session-cookie APIs (screening stream, telemetry, audit, impact), the seat-less guest review API (HMAC token
+    in the path), and the HMAC-signed Bench ERP integration endpoints.
 servers:
   - url: /
 components:
-  parameters:
-    Tenant: { name: x-tenant, in: header, required: true, schema: { type: string, enum: [carbon_bank, silico] } }
-    Persona: { name: x-persona, in: header, required: false, schema: { type: string }, description: Persona id from tenant config; defaults to the first persona. }
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: pragmati_session, description: HMAC-signed session issued at sign-in }
   schemas:
     Error: { type: object, properties: { error: { type: string } } }
     EvidenceItem:
@@ -58,67 +58,59 @@ components:
         placed_at: { type: string, format: date-time }
 paths:
   /api/health:
-    get: { summary: Liveness + store/LLM mode, responses: { "200": { description: OK } } }
-  /api/requisitions:
-    get:
-      summary: Requisitions visible to the caller (tenant + tier + pod scoped)
-      parameters: [{ $ref: "#/components/parameters/Tenant" }, { $ref: "#/components/parameters/Persona" }]
-      responses: { "200": { description: OK }, "401": { description: Missing tenant }, "403": { description: Persona not in tenant } }
-  /api/requisitions/{id}:
-    get:
-      summary: Requisition detail, scoped candidates, latest evaluations, approval state, hand-offs
-      parameters: [{ $ref: "#/components/parameters/Tenant" }, { name: id, in: path, required: true, schema: { type: string } }]
-      responses: { "200": { description: OK }, "404": { description: Not found or out of scope (no existence leak) } }
+    get: { summary: Liveness + store/LLM mode + deployed commit, responses: { "200": { description: OK } } }
   /api/screenings:
+    get:
+      summary: Latest AI evaluation per visible candidate of a requisition
+      security: [{ session: [] }]
+      parameters: [{ name: requisitionId, in: query, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK }, "401": { description: Sign in required }, "404": { description: Not found or out of scope } }
     post:
-      summary: Async AI screening — HTTP 202 + NDJSON stream
+      summary: Async AI screening of every active application — HTTP 202 + NDJSON stream
       description: |
-        Lines: `{"type":"ack","runId","ackMs"}` (sent before any DB call) → `{"type":"queued","queued","event"}` → `{"type":"prepared","total","topK","excludedByRbac"}` →
-        `{"type":"evaluation","progress","evaluation"}` × N → `{"type":"summary","summary","events"}`.
-      parameters: [{ $ref: "#/components/parameters/Tenant" }, { $ref: "#/components/parameters/Persona" }]
-      requestBody:
-        content: { application/json: { schema: { type: object, required: [requisitionId], properties: { requisitionId: { type: string }, candidateIds: { type: array, maxItems: 250, items: { type: string } } } } } }
-      responses: { "202": { description: Streaming, content: { application/x-ndjson: {} } }, "404": { description: Requisition not found } }
-  /api/evaluations/{id}/decision:
-    post:
-      summary: HITL disposition (shortlisted | hold | rejected)
-      description: Rejection always needs reason ≥ 20 chars; shortlisting Band C/D needs justification ≥ 20 chars.
-      requestBody: { content: { application/json: { schema: { type: object, required: [status, band], properties: { status: { type: string, enum: [shortlisted, hold, rejected] }, band: { type: string }, reason: { type: string } } } } } }
-      responses: { "200": { description: OK }, "422": { description: Reason required } }
-  /api/shortlists/share:
-    post:
-      summary: Mint a seat-less, time-boxed guest review link (HITL-shortlisted only)
-      requestBody: { content: { application/json: { schema: { type: object, properties: { requisitionId: { type: string }, candidateIds: { type: array, items: { type: string } } } } } } }
-      responses: { "200": { description: "{url, expiresAt}" }, "409": { description: Nothing shortlisted }, "423": { description: Guest review disabled by flag } }
-  /api/guest/{token}:
-    get: { summary: Anonymised shortlist for an external reviewer, responses: { "200": { description: OK }, "401": { description: Expired or invalid token } } }
-  /api/guest/{token}/decision:
-    post: { summary: External approve/reject; Silico approval fires the Bench ERP webhook, responses: { "200": { description: OK } } }
-  /api/approvals:
-    post:
-      summary: Vote on a parallel approval node (Carbon Bank matrix quorum)
-      responses: { "200": { description: "{vote, status:{authorized,pending}}" }, "403": { description: Wrong role for node }, "422": { description: Payroll-lock justification required } }
-  /api/handoff:
-    post:
-      summary: Hand-off via tenant adapter (VN-PaySync | Bench ERP)
-      responses: { "200": { description: Delivered }, "202": { description: Deferred by VN-PaySync 48h lock }, "409": { description: Not authorized yet } }
-  /api/flags:
-    get: { summary: Feature flags + circuit state for every tenant, responses: { "200": { description: OK } } }
-    patch:
-      summary: Per-tenant kill-switch & chaos controls
-      requestBody: { content: { application/json: { schema: { type: object, properties: { tenantId: { type: string }, patch: { type: object }, clearCache: { type: boolean } } } } } }
-      responses: { "200": { description: OK } }
+        Lines: `{"type":"ack","runId","ackMs"}` (sent before any DB call) → `{"type":"queued"}` → `{"type":"prepared","total","topK","excludedByRbac"}` →
+        `{"type":"evaluation","progress","evaluation"}` × N → `{"type":"summary","summary"}`. Each evaluation updates the application's score/band.
+      security: [{ session: [] }]
+      requestBody: { content: { application/json: { schema: { type: object, required: [requisitionId], properties: { requisitionId: { type: string } } } } } }
+      responses: { "202": { description: Streaming, content: { application/x-ndjson: {} } }, "403": { description: Role lacks screening.run } }
   /api/telemetry:
-    get: { summary: Newest-first telemetry events for the tenant, responses: { "200": { description: OK } } }
-    post: { summary: Allowlisted client UI events, responses: { "200": { description: OK }, "400": { description: Unknown event } } }
-  /api/impact:
-    get: { summary: Live impact metrics for both tenants (computed from telemetry), responses: { "200": { description: OK } } }
+    get: { summary: Newest-first telemetry events for the caller's tenant, security: [{ session: [] }], responses: { "200": { description: OK } } }
+    post: { summary: Allowlisted UI events, security: [{ session: [] }], responses: { "200": { description: OK }, "400": { description: Unknown event } } }
   /api/audit:
-    get: { summary: Hash-chained audit log for the tenant, responses: { "200": { description: OK } } }
-  /api/admin/reset:
-    post: { summary: Reset demo data to the seed (x-admin-token if ADMIN_TOKEN set), responses: { "200": { description: OK } } }
+    get: { summary: Hash-chained audit log (role audit.view), security: [{ session: [] }], responses: { "200": { description: OK } } }
+  /api/impact:
+    get: { summary: Live impact metrics computed from telemetry, security: [{ session: [] }], responses: { "200": { description: OK } } }
+  /api/guest/{token}:
+    get: { summary: Anonymised shortlist for an external reviewer (no account), responses: { "200": { description: OK }, "401": { description: Expired or invalid token } } }
+  /api/guest/{token}/decision:
+    post:
+      summary: External approve/decline bound to the share token
+      requestBody: { content: { application/json: { schema: { type: object, required: [applicationId, decision], properties: { applicationId: { type: string }, decision: { type: string, enum: [approved, rejected] }, comment: { type: string } } } } } }
+      responses: { "200": { description: "{ok, authorized}" }, "409": { description: Not awaiting review / already decided } }
+  /api/v1/erp/requisitions:
+    post:
+      summary: Bench ERP creates client demand (Silico, standalone) — idempotent on demand_id
+      description: "Headers: X-Pragmati-Timestamp (unix seconds, ±300 s), X-Pragmati-Signature: sha256=HMAC(ERP_API_SECRET, `${ts}.${rawBody}`)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [demand_id, client_pod_id, title, location, min_years, openings, skills]
+              properties:
+                demand_id: { type: string }
+                client_pod_id: { type: string, enum: [pod_us_core, pod_eu_insurtech, pod_us_saas] }
+                title: { type: string }
+                location: { type: string }
+                min_years: { type: number }
+                openings: { type: integer }
+                skills: { type: array, items: { type: object, properties: { skill: { type: string }, weight: { type: integer, minimum: 1, maximum: 3 }, aliases: { type: array, items: { type: string } } } } }
+                description: { type: string }
+      responses: { "201": { description: Created }, "200": { description: Duplicate demand_id }, "401": { description: bad_signature / stale timestamp } }
   /api/mock/bench-erp/webhook:
     post:
-      summary: Bench ERP simulator — verifies x-pragmati-signature (sha256=HMAC) and idempotency
+      summary: Bench ERP simulator — verifies x-pragmati-signature (sha256=HMAC) and idempotency of candidate.placed
       requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/BenchErpPlacedWebhook" } } } }
       responses: { "200": { description: Received }, "401": { description: Bad signature } }
+  /api/admin/reset:
+    post: { summary: Re-seed all data (x-admin-token header; ADMIN_TOKEN must be set), responses: { "200": { description: OK }, "401": { description: Missing token } } }

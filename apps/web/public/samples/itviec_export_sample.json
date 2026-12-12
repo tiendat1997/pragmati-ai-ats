@@ -1,0 +1,9 @@
+{
+  "export_id": "ITV-SAMPLE-20261212",
+  "note": "Sample ITviec-style export (fictional people, example.vn contacts).",
+  "candidates": [
+    { "itviec_id": "ITV-7001", "ho_ten": "Lâm Ngọc Hân", "email": "test.lam.ngoc.han@example.vn", "so_dien_thoai": "0938 222 101", "ky_nang": ["Giao dịch viên", "KYC", "T24"], "kinh_nghiem_nam": 3, "cv_text": "--- Trang 1 / Page 1 ---\n3 năm giao dịch viên, nghiệp vụ kho quỹ, KYC, vận hành T24 core banking." },
+    { "itviec_id": "ITV-7002", "ho_ten": "Quách Minh Trí", "email": "test.quach.minh.tri@example.vn", "so_dien_thoai": "0938 222 102", "ky_nang": ["Operational risk", "RCSA", "Basel III"], "kinh_nghiem_nam": 7, "cv_text": "--- Page 1 ---\nOperational risk 7 years.\n--- Page 2 ---\nRCSA programme owner, KRI design, Basel III and SBV Circular 09 implementation, SQL loss database." },
+    { "itviec_id": "ITV-7003", "ho_ten": "Tôn Nữ Khánh Linh", "email": "", "so_dien_thoai": "", "ky_nang": ["Excel"], "kinh_nghiem_nam": 1, "cv_text": "No contact details exported." }
+  ]
+}

@@ -1,8 +1,13 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/auth";
 import { IMPACT_STATEMENTS, marginUplift, sharedCoreReport } from "@pragmati/core/client";
 import { TENANTS } from "@pragmati/tenants";
 
-export default function Overview() {
+export const dynamic = "force-dynamic";
+
+export default async function Overview() {
+  if (await getSessionUser()) redirect("/dashboard");
   const platform = sharedCoreReport("platform");
   const m = { silico: marginUplift("silico"), carbon_bank: marginUplift("carbon_bank") };
   return (
@@ -16,9 +21,7 @@ export default function Overview() {
           </span>
         </span>
         <span className="spacer" />
-        <Link className="btn" href="/architecture">Shared core</Link>
-        <Link className="btn" href="/impact">Impact</Link>
-        <Link className="btn primary" href="/workbench?tenant=silico">Open the live demo →</Link>
+        <Link className="btn primary" href="/login">Sign in →</Link>
       </header>
       <main className="page">
         <section className="hero">
@@ -56,7 +59,7 @@ export default function Overview() {
                     <div className="metric"><div className="k">Gross margin ({m[t].ref})</div><div className="v"><span className="bad">{m[t].before}%</span> → <span className="good">{m[t].after}%</span></div></div>
                     <div className="metric"><div className="k">AI COGS saved / month</div><div className="v good">${m[t].monthlyAiSavingsUsd.toLocaleString()}</div></div>
                   </div>
-                  <Link className="btn primary" href={`/workbench?tenant=${t}`}>Run the {cfg.mode === "standalone" ? "Silico" : "Carbon Bank"} “Aha!” flow →</Link>
+                  <Link className="btn primary" href="/login">Sign in as {cfg.mode === "standalone" ? "Silico" : "Carbon Bank"} staff →</Link>
                 </div>
               </div>
             );

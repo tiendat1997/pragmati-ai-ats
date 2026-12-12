@@ -4,7 +4,7 @@
  * exercise every guardrail; a seeded generator adds bulk volume so Tier-1 filtering and the
  * top-K cost cap are visible (Silico recruiters upload 50–150 CVs per JD).
  */
-import type { Candidate, CvPage, Requisition } from "@pragmati/core/client";
+import type { Application, Candidate, CvPage, Requisition, Role, TenantId } from "@pragmati/core/client";
 
 const CREATED = "2026-12-08T02:30:00.000Z";
 
@@ -367,6 +367,33 @@ function bulk(tenantId: Candidate["tenantId"], reqId: string, prefix: string, n:
   });
 }
 
+const SKILL_VOCAB = Array.from(
+  new Set(
+    REQUISITIONS.flatMap((r) => r.skills.flatMap((s) => [s.skill, ...(s.aliases ?? [])])).concat([
+      "Java", "Node.js", "MySQL", "Python", "Selenium", "Docker", "Kubernetes", "Adobe Illustrator", "Excel", "sales",
+    ]),
+  ),
+);
+
+/** Fake, obviously-test contact data (example.vn) — deterministic per candidate id. */
+function contacts(c: Candidate, i: number) {
+  const slug = c.fullName
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, ".")
+    .replace(/^\.|\.$/g, "");
+  const email = `test.${slug}.${c.candidateId.slice(-4).toLowerCase()}@example.vn`;
+  const phone = `090${String(1000000 + i * 7919).slice(-7)}`;
+  return { email, phone, emailNorm: email, phoneNorm: `+84${phone.slice(1)}` };
+}
+
+function skillsFrom(c: Candidate) {
+  const text = c.pages.map((p) => p.text).join(" ").toLowerCase();
+  return SKILL_VOCAB.filter((s) => new RegExp(`(^|[^\\p{L}])${s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}])`, "u").test(text)).slice(0, 10);
+}
+
 export function buildCandidates(): Candidate[] {
   const showcase: Candidate[] = SHOWCASE.map(({ note: _note, ...c }) => ({
     languages: ["vi", "en"],
@@ -375,9 +402,68 @@ export function buildCandidates(): Candidate[] {
     ...c,
     appliedAt: CREATED,
   }));
-  return [
+  const all = [
     ...showcase,
     ...bulk("silico", "SIL-DEM-8812", "SIL-B", 36, 8812, ["Go", "Golang", "PostgreSQL", "Redis", "gRPC", "Kafka", "AWS", "Java", "Node.js", "MySQL"], "pod_us_core"),
     ...bulk("carbon_bank", "CB-REQ-2026-0141", "CB-B", 18, 141, ["giao dịch viên", "KYC", "kho quỹ", "T24", "chăm sóc khách hàng", "sales", "Excel"]),
   ];
+  return all.map((c, i) => ({
+    ...c,
+    ...contacts(c, i),
+    skills: skillsFrom(c),
+    availability: "available",
+    consent: { status: c.source === "upload" ? "verified" : "board_export_unverified", at: c.source === "upload" ? CREATED : undefined },
+    sources: [{ board: c.source, ref: c.candidateId, at: CREATED }],
+    createdBy: "seed",
+    updatedAt: c.appliedAt,
+  }));
 }
+
+/** Every seeded candidate starts as an application in "sourced" on each requisition it applied to. */
+export function buildApplications(cands: Candidate[]): Application[] {
+  return cands.flatMap((c) =>
+    c.requisitionIds.map((rid) => {
+      const req = REQUISITIONS.find((r) => r.requisitionId === rid)!;
+      return {
+        applicationId: `APP-${rid.slice(-4)}-${c.candidateId}`,
+        tenantId: c.tenantId,
+        requisitionId: rid,
+        candidateId: c.candidateId,
+        podId: req.podId,
+        stage: "sourced" as const,
+        history: [{ from: null, to: "sourced", by: "seed", at: c.appliedAt }],
+        createdAt: c.appliedAt,
+        updatedAt: c.appliedAt,
+        createdBy: "seed",
+      };
+    }),
+  );
+}
+
+export interface SeedUser {
+  userId: string;
+  tenantId: TenantId | null;
+  email: string;
+  name: string;
+  title: string;
+  role: Role;
+  podId?: string;
+  claims: string[];
+}
+
+/** Staff accounts per customer (fictional). Initial password: SEED_PASSWORD (default in README). */
+export const SEED_USERS: SeedUser[] = [
+  { userId: "u_cb_thao", tenantId: "carbon_bank", email: "thao.vu@carbonbank.example.vn", name: "Thao Vu", title: "Director of Talent & HR Ops (SH-5)", role: "tenant_admin", claims: ["hr_exec_comp_authorized"] },
+  { userId: "u_cb_khanh", tenantId: "carbon_bank", email: "khanh.bui@carbonbank.example.vn", name: "Khanh Bui", title: "Lead Recruitment Ops (SH-6)", role: "recruiter", claims: [] },
+  { userId: "u_cb_branch", tenantId: "carbon_bank", email: "branch.d1@carbonbank.example.vn", name: "Pham Quoc Dat", title: "Branch Director, District 1", role: "branch_manager", claims: [] },
+  { userId: "u_cb_risk", tenantId: "carbon_bank", email: "risk.committee@carbonbank.example.vn", name: "Le Thu Trang", title: "Operational Risk Committee", role: "risk_committee", claims: [] },
+  { userId: "u_cb_hoang", tenantId: "carbon_bank", email: "hoang.le@carbonbank.example.vn", name: "Hoang Le", title: "CTO / CISO (SH-4)", role: "hr_exec", claims: [] },
+  { userId: "u_si_mai", tenantId: "silico", email: "mai.truong@silico.example.vn", name: "Mai Truong", title: "Director of Offshore Talent Delivery (SH-8)", role: "tenant_admin", claims: [] },
+  { userId: "u_si_uscore", tenantId: "silico", email: "an.nguyen@silico.example.vn", name: "An Nguyen", title: "Recruiter · US FinTech Core pod", role: "recruiter", podId: "pod_us_core", claims: [] },
+  { userId: "u_si_eu", tenantId: "silico", email: "binh.tran@silico.example.vn", name: "Binh Tran", title: "Recruiter · EU InsurTech pod", role: "recruiter", podId: "pod_eu_insurtech", claims: [] },
+  { userId: "u_si_ussaas", tenantId: "silico", email: "chi.le@silico.example.vn", name: "Chi Le", title: "Recruiter · US SaaS pod", role: "recruiter", podId: "pod_us_saas", claims: [] },
+  { userId: "u_si_jason", tenantId: "silico", email: "jason.dang@silico.example.vn", name: "Jason Dang", title: "CTO (SH-7)", role: "hr_exec", claims: [] },
+  { userId: "u_pg_fde", tenantId: null, email: "fde@pragmati.example.vn", name: "Pragmati FDE", title: "Forward Deployed Engineer", role: "platform_admin", claims: [] },
+];
+
+export const DEFAULT_SEED_PASSWORD = "Pragmati@2026";

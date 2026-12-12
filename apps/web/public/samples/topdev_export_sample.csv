@@ -1,0 +1,11 @@
+topdev_id,full_name,email,phone,skills,years_experience,cv_text
+TD-9001,Trương Quốc Huy,test.truong.quoc.huy@example.vn,0905 111 201,Go;PostgreSQL;Kafka;AWS,6,"--- Trang 1 / Page 1 ---
+Trương Quốc Huy — Senior Backend Engineer
+6 years Go (golang) building payment APIs; PostgreSQL 15 tuning; Kafka consumers; AWS ECS.
+--- Trang 2 / Page 2 ---
+2022–now: Tech lead for a US FinTech client, gRPC services, Redis streams."
+TD-9002,Phan Đức Thịnh,test.phan.duc.thinh.1001@example.vn,,Go;gRPC;Terraform,5,"--- Page 1 ---
+Updated CV via TopDev: Go, gRPC, Terraform on AWS."
+TD-9003,Đinh Thị Mỹ,test.dinh.thi.my@example.vn,+84 977 333 404,Python;Pytest;Playwright,4,"QA engineer, Playwright + Pytest, GitHub Actions CI."
+TD-9004,,,,Java,2,"(row exported without name or contact)"
+TD-9005,Vương Gia Bảo,,0123,Node.js,3,"Phone number in an unknown format"

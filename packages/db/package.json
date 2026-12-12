@@ -11,6 +11,8 @@
   "dependencies": {
     "@pragmati/core": "*",
     "@pragmati/tenants": "*",
-    "mongodb": "^6.12.0"
+    "mongodb": "^6.12.0",
+    "mingo": "^7.2.0",
+    "@pragmati/adapters": "*"
   }
 }

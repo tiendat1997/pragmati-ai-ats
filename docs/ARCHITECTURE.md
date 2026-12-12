@@ -4,9 +4,9 @@
 
 ```
 pragmati-ai-ats/
-├─ apps/web/                     Next.js 16 (App Router): UI + backend services (route handlers)
+├─ apps/web/                     Next.js 16 (App Router): signed-in UI, server actions, route handlers
 │  ├─ app/api/*                  REST/NDJSON services (see docs/api/openapi.yaml)
-│  ├─ app/{workbench,impact,architecture,review/[token]}
+│  ├─ app/(app)/{dashboard,requisitions,candidates,imports,approvals,offers,admin,…}, login, review/[token]
 │  ├─ components/                Shared UI kit: Shell, Workbench, EvidenceCard, Inspector, GuestReview, ImpactView
 │  └─ lib/                       server context (tenant/actor), views (masking), hand-off, impact
 ├─ packages/core/                SHARED CORE (tenant-agnostic)
@@ -14,9 +14,9 @@ pragmati-ai-ats/
 │          telemetry · crypto (tokens/HMAC) · ports · config · manifest · impact
 ├─ packages/tenants/             TENANT CONFIG (values only): carbon-bank.ts, silico.ts
 ├─ packages/adapters/            TENANT ADAPTERS behind ports: hcm · approval · handoff · llm
-├─ packages/db/                  Persistence port: MongoStore | MemoryStore + deterministic seed
+├─ packages/db/                  Document DB port (MongoDB | in-memory via mingo), repositories, seed + staff accounts
 ├─ docs/                         SRS, architecture, ADRs, OpenAPI, demo script, deployment
-└─ vitest.config.ts              43 tests incl. 21 golden-eval cases
+└─ vitest.config.ts              61 tests incl. 21 golden-eval cases
 ```
 
 ## 2. Request flow — the "Aha!" path
@@ -29,7 +29,7 @@ sequenceDiagram
   participant Cache as score_cache (Mongo)
   participant LLM as LlmPort (mock | Anthropic)
   participant DB as MongoDB
-  UI->>API: {requisitionId} + x-tenant/x-persona
+  UI->>API: {requisitionId} + session cookie
   API-->>UI: 202 ack (NDJSON line 1, <250ms)
   API->>Core: screenCandidates(actor, req, CVs)
   Core->>Core: RBAC pre-filter (tenant · tier · pod)
@@ -65,19 +65,19 @@ sequenceDiagram
 **Rule:** `packages/core` never imports adapters or tenant files and never checks `tenantId === …`. `resolveAdapters()` in `packages/adapters/src/index.ts` is the single switch.
 
 ## 4. Shared-core proof (60–75%)
-`packages/core/src/manifest.ts` lists 30 capabilities with layer, effort points and code location:
+`packages/core/src/manifest.ts` lists 40 capabilities with layer, effort points and code location:
 
 | Scope | Shared | Config | Adapters | Shared % |
 |---|---|---|---|---|
-| Whole feature | 44 | 11 | 14 | **63.8%** |
-| Carbon Bank | 44 | 11 | 8 | **69.8%** |
-| Silico | 44 | 11 | 6 | **72.1%** |
+| Whole feature | 64 | 13 | 19 | **66.7%** |
+| Carbon Bank | 64 | 13 | 10 | **73.6%** |
+| Silico | 64 | 13 | 9 | **74.4%** |
 
 The unit test `60–75% shared core mandate` fails the build if any scope drifts out of band. Above 75% would mean the clients' real needs are being forced into the core; below 60% would mean a fork is forming.
 
 ## 5. Security model
-1. **Tenant boundary:** every store method takes `tenantId`; Mongo queries always include it.
-2. **Identity stub → SSO:** the client sends `x-tenant` + `x-persona`; role, claims and pod come from server-side config (ADR-005).
+1. **Tenant boundary:** every repository method takes `tenantId`; Mongo queries always include it.
+2. **Authentication:** email + password (scrypt), HMAC-signed HttpOnly session cookie with a per-user session version (revocable), lockout after 5 failures. Role, claims and pod come from the user record — never from the client. OIDC/SAML can replace the password step without changing the `Actor` shape (ADR-005).
 3. **Pre-retrieval RBAC:** `canSeeCandidate` / `candidateScopeFilter` (tier + pod) run before any scoring or prompt.
 4. **Egress:** `redactPII` (names, CCCD, phone, email, address, DOB, bank, MST, compensation, demographics, PHI) → `scanAndSanitize` → delimiter wrap.
 5. **Output trust:** zod rubric + skill grounding + ±0.15 anchor; 0 retries.
@@ -96,8 +96,9 @@ The unit test `60–75% shared core mandate` fails the build if any scope drifts
 - **Demo:** Vercel (root dir `apps/web`) + MongoDB Atlas (M0 or higher). Without `MONGODB_URI` it runs on the seeded in-memory store.
 - **Production (pilot):** the same container on Pragmati's `vn-hcm-1` cluster (Decree 13 residency), Atlas or self-managed Mongo in-region, queue workers for >250-CV batches, and the breaker state in Redis.
 
-## 8. Known prototype limitations
-- The memory store and circuit breaker are per serverless instance; use Mongo for shared state.
-- The persona stub is not authentication (ADR-005).
+## 8. Known limitations
+- The in-memory database is for local dev and tests only; production requires MongoDB (Vercel runs each route as a separate function).
+- The circuit breaker state is per serverless instance (fallback is safe either way); move it to Redis/Mongo in Phase 2.
+- Email/password only; SSO federation is planned (ADR-005). No email delivery: temporary passwords are shown to the admin once.
 - The OCR pipeline is out of scope (scanned pages → Band D manual review).
 - The mock LLM is deterministic by design; the real-model adapter exists but is gated on the eval suite.

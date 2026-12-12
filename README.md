@@ -1,97 +1,99 @@
-# Pragmati TalentFlow AI-Native ATS — FDE dual-pilot prototype
+# Pragmati TalentFlow AI-Native ATS
 
-One AI-ATS core, two very different clients:
+A working, multi-tenant applicant tracking system for two very different customers on one shared core:
 
-- **Carbon Bank:** a regulated bank, HCM-coupled, with a $285K renewal at stake.
-- **Silico:** an offshore engineering hub, standalone, with $135K of new ACV.
+- **Carbon Bank:** a regulated bank, integrated with PeopleCore and VN-PaySync.
+- **Silico:** a standalone offshore engineering hub with client pods and a Bench ERP.
 
-They run on a **63.8% shared core** (69.8% for Carbon Bank, 72.1% for Silico). Built with Next.js 16, MongoDB and TypeScript as an npm-workspaces monorepo.
+Each customer's staff sign in with their own accounts and run the full hiring workflow. Data, pods and confidential roles are isolated.
 
-> **Live "Aha!" flow:** 40 CVs ranked with page-cited evidence in about 0.5 s. The HTTP 202 ack arrives in under 10 ms. Only the top-K reach the LLM, at $0.009 per run versus $4.12 at baseline. Re-runs are $0 cache hits. Guardrails fire visibly in the UI. A seat-less client review link leads to a signed ERP webhook in under 500 ms.
+**Live:** https://pragmati-ai-ats.vercel.app · Built with Next.js 16, MongoDB and TypeScript (npm-workspaces monorepo).
 
 | | |
 |---|---|
-| 🌐 Live demo | https://pragmati-ai-ats.vercel.app — start at `/workbench?tenant=silico` |
-| 📄 Software Requirements Spec | [`docs/SRS.md`](docs/SRS.md) |
-| 🏗 Architecture | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · ADRs in [`docs/adr/`](docs/adr) |
+| 📄 Software Requirements Spec (v2) | [`docs/SRS.md`](docs/SRS.md) |
+| 🏗 Architecture · ADRs | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/adr/`](docs/adr) |
 | 🔌 API contract | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) |
-| 🎤 15-min demo script + Q&A cheat sheet | [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
+| 🎤 Showcase script + Q&A | [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) |
 | 🚀 Deploy (Vercel + Atlas) | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+
+## What staff can do
+
+| Area | Workflow |
+|---|---|
+| **Sign-in & access** | Email + password (scrypt). Signed, revocable sessions. Lockout after 5 failed attempts. Role-based permissions. Talent admins invite users, change roles and pods, reset passwords and deactivate accounts. |
+| **Requisitions** | Create, edit, hold and close requisitions. Carbon Bank opens them against PeopleCore positions and branches. Silico opens them per client pod, or the Bench ERP creates them through a signed API. |
+| **Talent pool** | Search by text, skill or availability. Add a candidate with a PDF or TXT CV (every page is extracted). Duplicates are detected on email or phone. Profiles show a full CV viewer and pod-private notes. |
+| **Board import** | Import ITviec JSON, TopDev CSV, LinkedIn CSV or a generic CSV:<br>• duplicates are merged on email or phone<br>• incomplete or ambiguous rows go to "needs review"<br>• re-uploading a file never duplicates it<br>• consent is never invented |
+| **Pipeline** | A kanban board per requisition: Sourced → Screening → Shortlisted → Matrix approval / Client review → Offer → Hired / Placed. Guarded moves: rejecting needs a reason, and advancing a Band C/D candidate needs a justification. No lost updates. |
+| **AI screening** | Async, streamed, evidence-cited screening. Only the top-K candidates go to the LLM. Built-in guardrails:<br>• PII redaction<br>• prompt-injection sandbox<br>• rubric grounding<br>• cache, cost cap, circuit breaker and per-tenant kill-switch |
+| **Approvals** | An approvals inbox for branch managers and the risk committee: parallel quorum, masked identities, hash-stamped decisions. Seat-less, time-boxed review links for Silico's clients. |
+| **Offers & hand-off** | PeopleCore validation (CCCD and branch codes). The VN-PaySync payroll lock holds the hand-off and releases it automatically. A signed Bench ERP placement webhook marks the candidate Placed and withdraws them from other pods. Retry and cancel are available. |
+| **Governance** | Hash-chained audit log, live JSON telemetry (FDE Inspector), and an impact dashboard. Pragmati platform staff manage controls but can't see candidates. |
+
+## Sign in (pilot accounts)
+
+The default password for every seeded account is **`Pragmati@2026`**. Set `SEED_PASSWORD` to change it, and change it per user under *Account*. The login page lists these accounts; set `SHOW_DEMO_ACCOUNTS=false` to hide them.
+
+| Organisation | Person | Email | Role |
+|---|---|---|---|
+| Carbon Bank | Thao Vu (SH-5) | thao.vu@carbonbank.example.vn | Talent admin + confidential-exec access |
+| Carbon Bank | Khanh Bui (SH-6) | khanh.bui@carbonbank.example.vn | Recruiter |
+| Carbon Bank | Pham Quoc Dat | branch.d1@carbonbank.example.vn | Branch manager (approver) |
+| Carbon Bank | Le Thu Trang | risk.committee@carbonbank.example.vn | Risk committee (approver) |
+| Carbon Bank | Hoang Le (SH-4) | hoang.le@carbonbank.example.vn | HR executive / CISO (read-only + audit) |
+| Silico | Mai Truong (SH-8) | mai.truong@silico.example.vn | Talent admin (all pods) |
+| Silico | An Nguyen | an.nguyen@silico.example.vn | Recruiter · US FinTech Core pod |
+| Silico | Binh Tran | binh.tran@silico.example.vn | Recruiter · EU InsurTech pod |
+| Silico | Chi Le | chi.le@silico.example.vn | Recruiter · US SaaS pod |
+| Silico | Jason Dang (SH-7) | jason.dang@silico.example.vn | CTO (read-only + audit) |
+| Pragmati | FDE | fde@pragmati.example.vn | Platform admin (controls, no candidate data) |
+
+All people and contacts are fictional (`example.vn`). Sample board exports are at `/samples/*.csv|json` (linked from *Board imports*).
 
 ## Quick start
 
 ```bash
 npm install
-npm run dev            # http://localhost:3000 — zero config (seeded in-memory store)
-npm test               # 43 tests: guardrails, engine, 21 golden-eval cases, shared-core mandate
-npm run eval           # golden-eval suite (verbose)
+npm run dev                 # http://localhost:3000 — in-memory database, seeded automatically
+MONGODB_URI="mongodb+srv://…" npm run dev   # MongoDB (required on Vercel)
+npm test                    # 61 unit/integration tests incl. 21 golden-eval cases + 60–75% shared-core mandate
+npm run eval                # golden-eval suite (verbose)
+npm run seed                # wipe & re-seed MongoDB (MONGODB_URI)
 npm run report:shared-core
 ```
-
-With MongoDB: `MONGODB_URI="mongodb+srv://…" npm run dev` (it auto-seeds on first request; `npm run seed` re-seeds).
 
 ## Monorepo
 
 ```
-apps/web            Next.js app: UI + backend services (route handlers under app/api)
-packages/core       SHARED CORE: screening engine, guardrails, bands, FinOps, circuit breaker,
-                    RBAC, telemetry, HMAC tokens, ports, capability manifest, impact model
-packages/tenants    Tenant CONFIG only (Carbon Bank, Silico): theme tokens, thresholds, policy
+apps/web            Next.js app: signed-in pages (app/(app)/…), server actions (app/actions.ts),
+                    route handlers (screening stream, guest review, telemetry, ERP intake), workflow services (lib/)
+packages/core       SHARED CORE — screening engine & guardrails, pipeline state machine, auth primitives,
+                    permissions, board-import parsers & dedupe keys, telemetry, ports, capability manifest
+packages/tenants    Tenant CONFIG only (Carbon Bank, Silico): theme tokens, thresholds, hiring rules, wording
 packages/adapters   Tenant ADAPTERS behind ports: PeopleCore / NoHcm, MatrixQuorum / GuestClient,
                     VN-PaySync (48h lock) / Bench ERP webhook, Mock / Anthropic LLM
-packages/db         Store port: MongoStore | MemoryStore + deterministic data-room seed
-docs/               SRS, architecture, ADRs, OpenAPI, demo script, deployment
+packages/db         Document DB port (MongoDB | in-memory via mingo), repositories, seed + staff accounts
+docs/               SRS v2, architecture, ADRs, OpenAPI, showcase script, deployment
 ```
 
-## What to click (demo)
+Shared core, measured over 40 capabilities weighted by effort (`packages/core/src/manifest.ts`, enforced by a test):
 
-1. `/workbench?tenant=silico`, then **Run AI screening on 40 CVs**. Watch the results stream in.
-2. Open the top card: *Parsed 6/6 pages*, with evidence cited on **page 5** (the old 4,096-char slice cut this off).
-3. Check the guardrail chips: *PII redacted*, *Prompt injection neutralised* (Lý Hải Nam), *LLM output rejected* (Tạ Quang Vinh).
-4. Open **⚙ FDE Inspector**: live JSON telemetry; per-tenant **kill-switch**, **LLM-outage** chaos toggle, payroll lock, top-K, budget; hash-chained audit log.
-5. Confirm a shortlist, then **Share anonymised shortlist** and open the link in a private window. Approve there, and the signed Bench ERP webhook fires.
-6. Switch to **Carbon Bank**: parallel Branch + Risk Committee quorum, then the VN-PaySync hand-off. It is *deferred* during the 48h lock.
-7. `/architecture` shows the shared-core proof. `/impact` shows live leading metrics and margin (19.4% → ~70%).
-
-## Personas (prototype identity stub, see ADR-005)
-
-| Tenant | Persona | Sees |
-|---|---|---|
-| Carbon Bank | Khanh Bui (SH-6), recruiter | 3 requisitions (exec_band_L9 hidden) |
-| Carbon Bank | Thao Vu (SH-5), HR exec + `hr_exec_comp_authorized` | 4 requisitions incl. VP Treasury |
-| Silico | Pod US Core / EU InsurTech / US SaaS recruiters | Only their pod's demand; EU-exclusive CVs hidden from other pods |
-
-Roles and claims are resolved **server-side** from tenant config. The header only names the persona. Replace it with OIDC/SAML in production.
-
-## API
-
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/health` | Liveness, store mode, LLM mode |
-| GET | `/api/requisitions`, `/api/requisitions/:id` | Scoped requisitions, candidates, evaluations, approvals |
-| POST | `/api/screenings` | **202 + NDJSON stream** of evaluations |
-| POST | `/api/evaluations/:id/decision` | HITL (reasons required for rejects and C/D overrides) |
-| POST | `/api/shortlists/share` | Seat-less HMAC guest link |
-| GET/POST | `/api/guest/:token[/decision]` | External review and approval |
-| POST | `/api/approvals` | Parallel matrix vote |
-| POST | `/api/handoff` | VN-PaySync / Bench ERP via adapter |
-| GET/PATCH | `/api/flags` | Per-tenant kill-switch and chaos toggles |
-| GET/POST | `/api/telemetry` | JSON events |
-| GET | `/api/impact`, `/api/audit` | Live metrics, audit chain |
+| Scope | Shared core |
+|---|---|
+| Platform | 66.7% |
+| Carbon Bank | 73.6% |
+| Silico | 74.4% |
 
 ## Environment
 
-See [`.env.example`](.env.example). Every variable is optional for a demo:
-
-- `MONGODB_URI`: without it, the app runs on the seeded in-memory store.
-- `APP_SIGNING_SECRET`: signs guest tokens and webhooks.
-- `ANTHROPIC_API_KEY`: switches top-K re-ranking to a real model.
-- `ADMIN_TOKEN`: protects the reset endpoint.
-
-## Data
-
-All people in the seed are fictional. Scenarios, IDs and baselines come from the Pragmati Clean Data Room:
-
-- `sample_tables.json`, `schema_and_seed.sql`
-- `golden_eval_dataset.jsonl`
-- stakeholder directory, telemetry and FinOps tables
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI`, `MONGODB_DB` | Database. Required in production; without it the app uses the in-memory database. |
+| `AUTH_SECRET` | Session signing. Optional: if unset, it is derived from `MONGODB_URI`. |
+| `APP_SIGNING_SECRET` | Guest links and webhooks. Optional: derived from `MONGODB_URI` if unset. |
+| `ERP_API_SECRET` | Bench ERP inbound demand API HMAC. Optional: derived if unset. |
+| `SEED_PASSWORD` | Password for seeded accounts. Default `Pragmati@2026`. |
+| `SHOW_DEMO_ACCOUNTS` | `false` hides pilot accounts on the login page. |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Real LLM for the top-K re-rank. Without them, a deterministic mock is used. |
+| `ADMIN_TOKEN` | Enables `POST /api/admin/reset` for ops and CI. Platform admins can reset from *AI & controls*. |

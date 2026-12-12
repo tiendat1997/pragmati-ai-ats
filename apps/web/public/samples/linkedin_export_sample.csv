@@ -1,0 +1,3 @@
+Profile URL,First Name,Last Name,Email Address,Phone Number,Headline,Skills,Summary
+https://linkedin.example.vn/in/test-1,Khôi,Nguyễn,test.nguyen.khoi@example.vn,0909 777 001,Senior Fullstack Engineer,React;TypeScript;Rust;Docker,"7 years: React + TypeScript dashboards, Rust (axum, tokio) services, PostgreSQL, Docker."
+https://linkedin.example.vn/in/test-2,Vy,Hoàng,test.hoang.vy@example.vn,,QA Automation Lead,Playwright;Python;Pytest;GitLab CI,"Trưởng nhóm kiểm thử tự động 8 năm: Playwright, Pytest, GitLab CI cho khách hàng EU."

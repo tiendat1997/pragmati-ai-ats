@@ -30,6 +30,12 @@ export interface LlmPort {
 export interface HcmPort {
   readonly name: string;
   describePosition(req: Requisition): { label: string; costCenter?: string; budgetLedger?: string } | null;
+  /** Positions the tenant can open requisitions against (empty for standalone). */
+  listPositions(): { positionId: string; label: string; costCenter: string; tier: "standard" | "exec_band_L9" }[];
+  /** Branch / site codes known to the HCM (empty for standalone). */
+  listBranches(): { code: string; name: string }[];
+  /** Validate the HCM-required hire fields. Reads are allowed during the payroll lock. */
+  validateHire(input: { nationalId?: string | null; branchCode?: string | null }, inFlightNationalIds: string[]): string[];
 }
 
 export interface ApprovalNode {
@@ -57,7 +63,7 @@ export interface HandoffContext {
 export interface HandoffPort {
   readonly name: string;
   readonly target: HandoffRecord["target"];
-  handoff(args: { tenantId: TenantId; req: Requisition; candidate: Candidate; actor: Actor }, ctx: HandoffContext): Promise<HandoffRecord>;
+  handoff(args: { tenantId: TenantId; req: Requisition; candidate: Candidate; actor: Actor; startDate?: string; branchCode?: string | null }, ctx: HandoffContext): Promise<HandoffRecord>;
 }
 
 export interface TenantAdapters {

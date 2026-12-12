@@ -41,6 +41,14 @@ export const CAPABILITIES: Capability[] = [
   { id: "C17", name: "Base UI kit: EvidenceCard, AsyncBatchDrawer, CostGuardPill, Inspector", category: "UI component", layer: "shared_core", effort: 4, tenants: BOTH, location: "apps/web/components/*" },
   { id: "C18", name: "Shortlist workbench workflow (screen → review → decide)", category: "Workflow", layer: "shared_core", effort: 3, tenants: BOTH, location: "apps/web/components/Workbench.tsx" },
   { id: "C19", name: "Port interfaces (LLM, HCM, Approval, Hand-off)", category: "API contract", layer: "shared_core", effort: 1, tenants: BOTH, location: "packages/core/src/ports.ts" },
+  { id: "C20", name: "Authentication: scrypt passwords, signed sessions, lockout", category: "Platform service", layer: "shared_core", effort: 3, tenants: BOTH, location: "packages/core/src/auth.ts, apps/web/lib/auth.ts" },
+  { id: "C21", name: "Role-permission matrix", category: "Platform service", layer: "shared_core", effort: 2, tenants: BOTH, location: "packages/core/src/permissions.ts" },
+  { id: "C22", name: "Tenant user administration (invite, roles, reset, deactivate)", category: "Workflow", layer: "shared_core", effort: 2, tenants: BOTH, location: "apps/web/app/(app)/admin/users" },
+  { id: "C23", name: "Application pipeline state machine + board", category: "Workflow", layer: "shared_core", effort: 3, tenants: BOTH, location: "packages/core/src/workflow.ts" },
+  { id: "C24", name: "Unified board import + email/phone dedupe", category: "Workflow", layer: "shared_core", effort: 3, tenants: BOTH, location: "packages/core/src/imports.ts, identity.ts" },
+  { id: "C25", name: "Talent pool search, profiles, pod-private notes", category: "Workflow", layer: "shared_core", effort: 2, tenants: BOTH, location: "apps/web/app/(app)/candidates" },
+  { id: "C26", name: "Offer & hand-off orchestration (held / retry / cancel)", category: "Workflow", layer: "shared_core", effort: 3, tenants: BOTH, location: "apps/web/lib/workflow.ts" },
+  { id: "C27", name: "Approvals inbox & approval rounds", category: "Workflow", layer: "shared_core", effort: 2, tenants: BOTH, location: "apps/web/app/(app)/approvals" },
 
   // ---------------- Tenant configuration (same code, different values) ----------------
   { id: "K01", name: "Brand theme tokens & terminology", category: "UI component", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → theme" },
@@ -48,14 +56,16 @@ export const CAPABILITIES: Capability[] = [
   { id: "K03", name: "Compliance policy pack (residency, retention, guest-link TTL)", category: "Guardrail", layer: "tenant_config", effort: 3, tenants: BOTH, location: "packages/tenants/src/*.ts → policy" },
   { id: "K04", name: "Integration endpoints, payroll-lock window, webhook mapping", category: "Integration", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → integration" },
   { id: "K05", name: "Bilingual copy & guest-portal wording (VI/EN)", category: "UI component", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → terminology" },
+  { id: "K06", name: "Hiring rules & stage terminology (required HCM fields, placement lock)", category: "Workflow", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → hiring, stageLabels" },
 
   // ---------------- Tenant adapters (tenant-specific code behind a port) ----------------
-  { id: "A01", name: "PeopleCore HCM adapter (position, cost-centre)", category: "Integration", layer: "tenant_adapter", effort: 2, tenants: ["carbon_bank"], location: "packages/adapters/src/hcm.ts" },
+  { id: "A01", name: "PeopleCore HCM adapter (positions, branches, CCCD validation)", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["carbon_bank"], location: "packages/adapters/src/hcm.ts" },
   { id: "A02", name: "Parallel matrix quorum (Branch + Risk Committee)", category: "Workflow", layer: "tenant_adapter", effort: 3, tenants: ["carbon_bank"], location: "packages/adapters/src/approval.ts" },
-  { id: "A03", name: "VN-PaySync hand-off with 48h payroll-lock", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["carbon_bank"], location: "packages/adapters/src/handoff.ts" },
+  { id: "A03", name: "VN-PaySync hand-off with 48h payroll-lock hold & release", category: "Integration", layer: "tenant_adapter", effort: 4, tenants: ["carbon_bank"], location: "packages/adapters/src/handoff.ts" },
   { id: "A04", name: "Standalone no-HCM adapter (client_pod_id workspace)", category: "Integration", layer: "tenant_adapter", effort: 1, tenants: ["silico"], location: "packages/adapters/src/hcm.ts" },
   { id: "A05", name: "Guest client sign-off approval", category: "Workflow", layer: "tenant_adapter", effort: 2, tenants: ["silico"], location: "packages/adapters/src/approval.ts" },
   { id: "A06", name: "Bench-Allocation ERP signed webhook (<500ms)", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["silico"], location: "packages/adapters/src/handoff.ts" },
+  { id: "A07", name: "Bench ERP inbound demand API (HMAC, idempotent)", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["silico"], location: "apps/web/app/api/v1/erp/requisitions" },
 ];
 
 export interface SharedCoreReport {

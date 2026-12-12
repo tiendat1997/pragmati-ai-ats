@@ -1,38 +1,11 @@
 "use client";
-import type { TenantId } from "@pragmati/core/client";
 
-export interface Ctx {
-  tenant: TenantId;
-  persona: string;
-}
-
-export class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
-
-export async function api<T>(ctx: Ctx, path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    headers: { "content-type": "application/json", "x-tenant": ctx.tenant, "x-persona": ctx.persona, ...(init.headers ?? {}) },
-    cache: "no-store",
-  });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, (j as { error?: string }).error ?? `HTTP ${res.status}`);
-  return j as T;
-}
-
-/** Reads an NDJSON stream line by line (used by the async screening endpoint). */
-export async function streamNdjson(ctx: Ctx, path: string, body: unknown, onLine: (o: Record<string, unknown>) => void) {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-tenant": ctx.tenant, "x-persona": ctx.persona },
-    body: JSON.stringify(body),
-  });
+/** Reads an NDJSON stream line by line (used by the async screening endpoint). Auth = session cookie. */
+export async function streamNdjson(path: string, body: unknown, onLine: (o: Record<string, unknown>) => void) {
+  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok || !res.body) {
     const j = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, (j as { error?: string }).error ?? `HTTP ${res.status}`);
+    throw new Error((j as { error?: string }).error ?? `HTTP ${res.status}`);
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();

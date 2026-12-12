@@ -8,6 +8,7 @@ import type { TenantConfig } from "@pragmati/core/client";
  */
 export const silico: TenantConfig = {
   tenantId: "silico",
+  idPrefix: "SIL-DEM",
   name: "Silico Offshore Engineering Hub",
   mode: "standalone",
   segment: "Standalone ATS (no Core HCM)",
@@ -54,7 +55,11 @@ export const silico: TenantConfig = {
     shortlist: "Client shortlist",
     handoffCta: "Place on Bench ERP (webhook)",
     approvalTitle: "Client hiring-manager sign-off (guest link)",
+    stageLabels: { in_review: "Client review", offer: "Client approved", hired: "Placed" },
+    handoffSystemName: "Bench ERP",
+    heldMessage: "Waiting for the Bench ERP to accept hand-offs again",
   },
+  hiring: { requiresNationalId: false, requiresBranchCode: false, placementLocksCandidate: true },
   kpis: { baselineLabel: "Time-to-Shortlist", baselineValue: 120, targetValue: 4, unit: "hours", lagging: "180+ placements/quarter, $135K ACV" },
   compliance: ["US/EU client-pod ring-fencing", "GDPR Chapter V SCCs", "Anonymised external review"],
   costPerEvalTargetUsd: 0.08,

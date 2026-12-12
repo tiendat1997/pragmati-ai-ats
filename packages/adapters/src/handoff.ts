@@ -17,7 +17,7 @@ export class VnPaySyncHandoff implements HandoffPort {
       return { ...base, status: "deferred_payroll_lock", latencyMs: Date.now() - t0, detail: `VN-PaySync 48h lock active — onboarding record held, auto-release after ${next.toISOString().slice(0, 16)}Z. Actor ${args.actor.actorId} logged.` };
     }
     await new Promise((r) => setTimeout(r, 40));
-    return { ...base, status: "delivered", latencyMs: Date.now() - t0, detail: `Pre-hire record bound to PeopleCore position ${args.req.hcmPositionId ?? "n/a"}; queued for next SFTP batch.` };
+    return { ...base, status: "delivered", latencyMs: Date.now() - t0, detail: `Pre-hire record bound to PeopleCore position ${args.req.hcmPositionId ?? "n/a"} at ${args.branchCode ?? "n/a"}, start ${args.startDate ?? "TBD"}; queued for next SFTP batch.` };
   }
 }
 
@@ -37,6 +37,7 @@ export class BenchErpWebhookHandoff implements HandoffPort {
       requisition_id: args.req.requisitionId,
       client_pod_id: args.req.podId ?? null,
       candidate_ref: args.candidate.candidateId, // pseudonymous — no PII crosses the boundary
+      start_date: args.startDate ?? null,
       placed_at: ctx.now.toISOString(),
     });
     const signature = `sha256=${hmac(ctx.signingSecret, payload)}`;

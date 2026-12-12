@@ -10,8 +10,11 @@ export type TenantMode = "hcm_coupled" | "standalone";
 export type ConfidentialityTier = "standard" | "exec_band_L9";
 
 export type Role =
+  | "platform_admin" // Pragmati FDE / platform operator — no candidate data access
+  | "tenant_admin" // client talent admin: users, settings, full workflow
   | "recruiter" // Carbon Bank RecOps (SH-6) / Silico pod recruiter (SH-8 team)
-  | "hr_exec" // Carbon Bank HR director with hr_exec_comp_authorized (SH-5)
+  | "hr_exec" // read-only HR executive
+  | "hiring_manager" // generic hiring manager approver
   | "branch_manager" // Carbon Bank approver
   | "risk_committee" // Carbon Bank approver
   | "external_guest"; // Silico foreign client hiring manager (token only)
@@ -45,10 +48,14 @@ export interface Requisition {
   hcmPositionId?: string; // hcm_coupled only — optional by design (fixes CLUE-1 NOT NULL FK)
   costCenter?: string;
   openings: number;
-  status: "open" | "shortlisting" | "approval" | "offer" | "filled";
+  status: "open" | "on_hold" | "filled" | "closed";
   createdAt: string;
+  updatedAt?: string;
   source: "workbench" | "erp_api";
   jdText: string;
+  ownerId?: string;
+  branchCode?: string;
+  externalRef?: string; // ERP demand id (idempotency for API intake)
 }
 
 export interface CvPage {
@@ -68,9 +75,114 @@ export interface Candidate {
   podId?: string;
   exclusivityLock?: boolean; // Silico: candidate locked to one client pod
   confidentialityTier: ConfidentialityTier;
-  source: "upload" | "linkedin" | "topdev" | "itviec" | "referral";
+  source: "upload" | "linkedin" | "topdev" | "itviec" | "referral" | "manual" | "csv";
   pages: CvPage[]; // full multi-page CV (no 4,096-char slice)
   appliedAt: string;
+  email?: string | null;
+  phone?: string | null;
+  emailNorm?: string | null;
+  phoneNorm?: string | null;
+  skills?: string[];
+  consent?: { status: "verified" | "board_export_unverified"; at?: string };
+  availability?: "available" | "placed";
+  sources?: { board: string; ref: string; at: string }[];
+  createdBy?: string;
+  updatedAt?: string;
+}
+
+export interface User {
+  userId: string;
+  tenantId: TenantId | null; // null = Pragmati platform staff
+  email: string;
+  name: string;
+  title?: string;
+  role: Role;
+  podId?: string;
+  claims: string[];
+  passwordHash: string;
+  sessionVersion: number;
+  active: boolean;
+  failedLogins: number;
+  lockedUntil?: string | null;
+  lastLoginAt?: string | null;
+  createdAt: string;
+  createdBy?: string;
+}
+
+export type PublicUser = Omit<User, "passwordHash">;
+
+export interface StageChange {
+  from: string | null;
+  to: string;
+  by: string;
+  at: string;
+  reasonCode?: string | null;
+  note?: string | null;
+}
+
+export interface Application {
+  applicationId: string;
+  tenantId: TenantId;
+  requisitionId: string;
+  candidateId: string;
+  podId?: string;
+  stage: "sourced" | "screening" | "shortlisted" | "in_review" | "offer" | "hired" | "rejected" | "withdrawn";
+  history: StageChange[];
+  evaluationId?: string;
+  score?: number;
+  band?: ConfidenceBand;
+  aiTag?: "priority" | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+  withdrawnReason?: string | null;
+}
+
+export interface Note {
+  noteId: string;
+  tenantId: TenantId;
+  candidateId: string;
+  podId?: string | null; // pod-private when set
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface Offer {
+  offerId: string;
+  tenantId: TenantId;
+  applicationId: string;
+  candidateId: string;
+  requisitionId: string;
+  podId?: string;
+  startDate: string;
+  nationalId?: string | null; // sent only to the HCM adapter; masked everywhere else
+  branchCode?: string | null;
+  status: "rejected" | "held" | "delivered" | "failed" | "cancelled";
+  errors: string[];
+  attempts: number;
+  lastHandoff?: HandoffRecord | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ImportJob {
+  jobId: string;
+  tenantId: TenantId;
+  podId?: string;
+  source: string;
+  filename: string;
+  idempotencyKey: string;
+  total: number;
+  created: number;
+  merged: number;
+  needsReview: { rowNumber: number; reason: string; raw: Record<string, unknown> }[];
+  requisitionId?: string | null;
+  createdBy: string;
+  createdAt: string;
+  durationMs: number;
 }
 
 export type ConfidenceBand = "A" | "B" | "C" | "D";
@@ -147,6 +259,9 @@ export interface TelemetryEvent {
 }
 
 export interface ApprovalVote {
+  round?: number;
+  applicationId?: string;
+  comment?: string;
   requisitionId: string;
   candidateId: string;
   tenantId: TenantId;
