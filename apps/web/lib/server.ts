@@ -2,7 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { resolveAdapters } from "@pragmati/adapters";
 import type { Actor, TelemetryEvent, TenantConfig, TenantId } from "@pragmati/core";
-import { makeEvent } from "@pragmati/core";
+import { makeEvent, sha256 } from "@pragmati/core";
 import { MemoryStore, getStore, type Store } from "@pragmati/db";
 import { TENANTS, isTenantId } from "@pragmati/tenants";
 
@@ -28,7 +28,13 @@ export async function store(): Promise<Store> {
   return s;
 }
 
-export const signingSecret = () => process.env.APP_SIGNING_SECRET || "dev-only-signing-secret-change-me";
+/**
+ * HMAC secret for guest tokens & webhooks. Prefer APP_SIGNING_SECRET; otherwise derive one from the
+ * (private) MONGODB_URI so a deployment never signs with a constant that is public in the repo.
+ */
+export const signingSecret = () =>
+  process.env.APP_SIGNING_SECRET ||
+  (process.env.MONGODB_URI ? sha256(`pragmati-signing:${process.env.MONGODB_URI}`) : "dev-only-signing-secret-change-me");
 
 export function adaptersFor(cfg: TenantConfig) {
   return resolveAdapters(cfg, { anthropicKey: process.env.ANTHROPIC_API_KEY, anthropicModel: process.env.ANTHROPIC_MODEL });

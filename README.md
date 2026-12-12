@@ -11,6 +11,7 @@ They run on a **63.8% shared core** (69.8% for Carbon Bank, 72.1% for Silico). B
 
 | | |
 |---|---|
+| 🌐 Live demo | https://pragmati-ai-ats.vercel.app — start at `/workbench?tenant=silico` |
 | 📄 Software Requirements Spec | [`docs/SRS.md`](docs/SRS.md) |
 | 🏗 Architecture | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · ADRs in [`docs/adr/`](docs/adr) |
 | 🔌 API contract | [`docs/api/openapi.yaml`](docs/api/openapi.yaml) |
