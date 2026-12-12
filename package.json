@@ -1,0 +1,28 @@
+{
+  "name": "pragmati-ai-ats",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pragmati TalentFlow AI-Native ATS — FDE dual-pilot prototype (Carbon Bank + Silico) on a 60-75% shared core.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @pragmati/web",
+    "build": "npm run build -w @pragmati/web",
+    "start": "npm run start -w @pragmati/web",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "seed": "node --experimental-strip-types scripts/seed-mongo.ts",
+    "report:shared-core": "node --experimental-strip-types scripts/shared-core-report.ts",
+    "eval": "vitest run packages/db/test/golden-eval.test.ts --reporter=verbose"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}
