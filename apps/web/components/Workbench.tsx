@@ -105,6 +105,7 @@ export function Workbench() {
       await streamNdjson(ctx, "/api/screenings", { requisitionId: detail.requisition.requisitionId }, (line) => {
         if (line.type === "ack") {
           setProgress((p) => ({ ...(p ?? { done: 0, total: 0 }), ackMs: line.ackMs as number }));
+        } else if (line.type === "queued") {
           d.pushEvents([line.event as TelemetryEvent]);
         } else if (line.type === "prepared") {
           setProgress((p) => ({ ...(p ?? { done: 0 }), total: line.total as number, topK: line.topK as number, excluded: line.excludedByRbac as number, done: 0 }));

@@ -73,7 +73,7 @@ paths:
     post:
       summary: Async AI screening — HTTP 202 + NDJSON stream
       description: |
-        Lines: `{"type":"ack","runId","ackMs"}` → `{"type":"prepared","total","topK","excludedByRbac"}` →
+        Lines: `{"type":"ack","runId","ackMs"}` (sent before any DB call) → `{"type":"queued","queued","event"}` → `{"type":"prepared","total","topK","excludedByRbac"}` →
         `{"type":"evaluation","progress","evaluation"}` × N → `{"type":"summary","summary","events"}`.
       parameters: [{ $ref: "#/components/parameters/Tenant" }, { $ref: "#/components/parameters/Persona" }]
       requestBody:
