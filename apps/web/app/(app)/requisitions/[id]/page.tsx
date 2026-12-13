@@ -8,7 +8,8 @@ import { ScreeningPanel } from "@/components/ScreeningPanel";
 import { ActionForm, CopyBox, Submit } from "@/components/ui";
 import { requireTenantUser } from "@/lib/auth";
 import { adaptersFor, repo } from "@/lib/server";
-import { approvalState } from "@/lib/workflow";
+import { approvalState, podLock } from "@/lib/workflow";
+import { CollisionBanner, IngestBadge, PodLockBadge, QualityStrip, SupplyTag } from "@/components/signals";
 import { daysSince, fmtDateTime, podLabel, STAGE_TONE, stageLabel } from "@/lib/view";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,8 @@ export default async function RequisitionPage({ params, searchParams }: { params
   const canMove = can(user.role, "pipeline.move");
   const flags = await r.getFlags(cfg.tenantId);
   const pos = adapters.hcm.describePosition(req);
+  const locks = new Map(await Promise.all(rows.map(async (a) => [a.applicationId, await podLock(r, cfg, a.candidateId, a.podId ?? null, visible.get(a.candidateId)?.availability)] as const)));
+  const salaryCfg = cfg.features.salaryApprovalFreeze ? { budget: req.budgetMonthlyVnd ?? null, capPct: cfg.features.budgetCapPct } : null;
 
   const tabs = [
     ["pipeline", "Pipeline"],
@@ -54,6 +57,7 @@ export default async function RequisitionPage({ params, searchParams }: { params
         <span className="chip">≥ {req.minYears} yrs</span>
         <span className="chip">{req.openings} opening(s)</span>
         {pos && <span className="chip info">PeopleCore: {pos.label} · {pos.costCenter}</span>}
+        {req.budgetMonthlyVnd && cfg.ui.showCoreHcmChrome && <span className="chip num">Budget {req.budgetMonthlyVnd.toLocaleString("vi-VN")} ₫/mo</span>}
         {req.podId && <span className="chip info">Pod: {podLabel(cfg, req.podId)}</span>}
         {req.source === "erp_api" && <span className="chip">Created by Bench ERP API</span>}
         {req.confidentialityTier === "exec_band_L9" && <span className="chip bad">Confidential · exec_band_L9</span>}
@@ -72,7 +76,7 @@ export default async function RequisitionPage({ params, searchParams }: { params
               <CopyBox value={sp.shared} />
             </div>
           )}
-          {flags.simulate_payroll_lock && cfg.hiring.requiresNationalId && <div className="flash warn">{cfg.terminology.heldMessage}</div>}
+          {flags.simulate_payroll_lock && <div className="flash warn">{cfg.terminology.heldMessage}</div>}
           <div className="kanban">
             {ACTIVE_STAGES.concat(["hired"]).map((stage) => {
               const col = rows.filter((a) => a.stage === stage).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
@@ -98,10 +102,20 @@ export default async function RequisitionPage({ params, searchParams }: { params
                           </div>
                           <div className="small muted">{c.headline} · {c.yearsExperience} yrs</div>
                           <div className="row small" style={{ marginTop: 4 }}>
+                            <SupplyTag c={c} />
+                            <QualityStrip c={c} />
+                            <PodLockBadge lock={locks.get(a.applicationId) ?? null} />
+                            {c.extraction && c.extraction.status !== "full" && <IngestBadge c={c} />}
+                          </div>
+                          <CollisionBanner lock={locks.get(a.applicationId) ?? null} />
+                          <div className="row small" style={{ marginTop: 4 }}>
                             {a.aiTag === "priority" && <span className="chip ok">AI priority</span>}
                             {c.consent?.status !== "verified" && <span className="chip warn" title="Imported from a job board; consent not verified">Consent ?</span>}
                             <span className="chip">{daysSince(a.updatedAt)}d in stage</span>
                           </div>
+                          {a.proposedSalary && cfg.features.salaryApprovalFreeze && (a.stage === "in_review" || a.stage === "offer") && (
+                            <div className="small num" style={{ marginTop: 4 }}>Salary {a.approvedSalary ? `approved ${a.approvedSalary.toLocaleString("vi-VN")} ₫` : `proposed ${a.proposedSalary.toLocaleString("vi-VN")} ₫ (awaiting matrix)`}</div>
+                          )}
                           {ap && (
                             <div className="small" style={{ marginTop: 6 }}>
                               {ap.nodes.map((n) => {
@@ -112,15 +126,16 @@ export default async function RequisitionPage({ params, searchParams }: { params
                           )}
                           {offer && (
                             <div className="small" style={{ marginTop: 6 }}>
-                              Offer <span className={`chip ${offer.status === "delivered" ? "ok" : offer.status === "held" ? "warn" : "bad"}`}>{offer.status}</span> start {offer.startDate}
+                              Offer <span className={`chip ${offer.status === "delivered" ? "ok" : offer.status === "held" ? "warn" : "bad"}`}>{offer.status}{offer.heldReason === "erp_maintenance" ? " · ERP lock" : ""}</span> start {offer.startDate}
+                              {offer.salary && cfg.ui.showCoreHcmChrome ? <span className="muted num"> · {offer.salary.toLocaleString("vi-VN")} ₫</span> : null}
                               {offer.nationalId && <span className="muted"> · ID {maskNationalId(offer.nationalId)}</span>}
                               {offer.status === "rejected" && <div className="flash bad">{offer.errors.map((e) => e.split(": ").slice(1).join(": ")).join(" ")}</div>}
                             </div>
                           )}
                           {canMove && stage === "offer" && can(user.role, "offer.manage") && (!offer || offer.status === "rejected") && (
-                            <OfferForm applicationId={a.applicationId} requisitionId={id} requiresNationalId={cfg.hiring.requiresNationalId} requiresBranch={cfg.hiring.requiresBranchCode} branches={adapters.hcm.listBranches()} defaultBranch={req.branchCode} cta={cfg.terminology.handoffCta} />
+                            <OfferForm applicationId={a.applicationId} requisitionId={id} requiresNationalId={cfg.hiring.requiresNationalId} requiresBranch={cfg.hiring.requiresBranchCode} branches={adapters.hcm.listBranches()} defaultBranch={req.branchCode} cta={cfg.terminology.handoffCta} salary={salaryCfg ? { ...salaryCfg, approved: a.approvedSalary ?? null } : null} />
                           )}
-                          {canMove && stage !== "hired" && <StageMover applicationId={a.applicationId} requisitionId={id} options={options} band={a.band ?? null} />}
+                          {canMove && stage !== "hired" && <StageMover applicationId={a.applicationId} requisitionId={id} options={options} band={a.band ?? null} codilityFailed={c.quality?.codility ? !c.quality.codility.pass : false} salary={salaryCfg} />}
                         </div>
                       );
                     })}
@@ -157,6 +172,7 @@ export default async function RequisitionPage({ params, searchParams }: { params
           aiEnabled={flags.ai_screening_enabled}
           costTarget={cfg.costPerEvalTargetUsd}
           tenant={cfg.tenantId}
+          finops={cfg.ui.showRecruiterFinOps || user.role !== "recruiter" ? "full" : "quiet"}
         />
       )}
 

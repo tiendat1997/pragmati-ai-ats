@@ -106,7 +106,7 @@ export class Repo {
   }
 
   // ---------------------------------------------------------------- candidates
-  async searchCandidates(actor: Actor, q: { text?: string; skill?: string; availability?: string; limit?: number } = {}) {
+  async searchCandidates(actor: Actor, q: { text?: string; skill?: string; availability?: string; supply?: string; limit?: number } = {}) {
     const and: Filter[] = [candidateScopeFilter(actor)];
     if (q.text?.trim()) {
       const re = { $regex: esc(q.text.trim()), $options: "i" };
@@ -114,6 +114,7 @@ export class Repo {
     }
     if (q.skill?.trim()) and.push({ skills: { $regex: `^${esc(q.skill.trim())}$`, $options: "i" } });
     if (q.availability) and.push({ availability: q.availability });
+    if (q.supply) and.push({ "supply.type": q.supply });
     return this.c<Candidate>("candidates").find({ $and: and }, { sort: { updatedAt: -1, appliedAt: -1 }, limit: q.limit ?? 200 });
   }
   getCandidate(tenantId: TenantId, candidateId: string) {

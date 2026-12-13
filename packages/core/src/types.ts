@@ -56,6 +56,8 @@ export interface Requisition {
   ownerId?: string;
   branchCode?: string;
   externalRef?: string; // ERP demand id (idempotency for API intake)
+  /** Approved monthly budget for the role (VND). Offers above budget × (1 + cap) are blocked. */
+  budgetMonthlyVnd?: number | null;
 }
 
 export interface CvPage {
@@ -86,6 +88,19 @@ export interface Candidate {
   consent?: { status: "verified" | "board_export_unverified"; at?: string };
   availability?: "available" | "placed";
   sources?: { board: string; ref: string; at: string }[];
+  /** Supply channel (Silico: internal bench roll-offs vs external direct vs headhunter agency). */
+  supply?: {
+    type: "internal_bench" | "external_direct" | "external_agency";
+    rolloffDate?: string | null; // bench engineers rolling off a client assignment
+    agency?: { name: string; ownedUntil: string; submittedAt: string } | null; // 180-day fee-protection window
+  };
+  /** CV-INGEST coverage: exact page/char coverage so truncation or scanned pages are visible, never silent. */
+  extraction?: { pagesTotal: number; pagesWithText: number; chars: number; status: "full" | "partial_scanned" | "needs_ocr"; blankPages: number[] };
+  /** Quality-of-shortlist signals recorded by recruiters (Codility test, English readiness rubric). */
+  quality?: {
+    codility?: { score: number; pass: boolean; at: string } | null;
+    english?: "A2" | "B1" | "B2" | "C1" | "C2" | null;
+  };
   createdBy?: string;
   updatedAt?: string;
 }
@@ -132,6 +147,11 @@ export interface Application {
   score?: number;
   band?: ConfidenceBand;
   aiTag?: "priority" | null;
+  /** Client asked to keep the candidate in the pool (guest "Hold") — no vote cast. */
+  clientHold?: { at: string; comment: string | null } | null;
+  /** Offer terms submitted for approval (HCM tenants). Changing them after sign-off re-opens approval. */
+  proposedSalary?: number | null;
+  approvedSalary?: number | null;
   createdAt: string;
   updatedAt: string;
   createdBy: string;
@@ -157,9 +177,12 @@ export interface Offer {
   requisitionId: string;
   podId?: string;
   startDate: string;
+  salary?: number | null;
+  itFeedAt?: string | null; // Core Banking IT provisioning feed (48h before start)
   nationalId?: string | null; // sent only to the HCM adapter; masked everywhere else
   branchCode?: string | null;
   status: "rejected" | "held" | "delivered" | "failed" | "cancelled";
+  heldReason?: "payroll_lock" | "erp_maintenance" | null;
   errors: string[];
   attempts: number;
   lastHandoff?: HandoffRecord | null;
@@ -279,7 +302,7 @@ export interface HandoffRecord {
   requisitionId: string;
   candidateId: string;
   target: "vn_paysync" | "bench_erp";
-  status: "delivered" | "deferred_payroll_lock" | "failed";
+  status: "delivered" | "deferred_payroll_lock" | "deferred_maintenance" | "failed";
   latencyMs: number;
   detail: string;
   signature?: string;

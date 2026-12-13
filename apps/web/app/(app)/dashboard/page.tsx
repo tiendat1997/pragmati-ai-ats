@@ -89,7 +89,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     >
       {denied}
       {!flags.ai_screening_enabled && <div className="flash bad">AI screening is switched off for {cfg.name} (kill-switch). Screening uses the deterministic scorer only.</div>}
-      {flags.simulate_payroll_lock && cfg.hiring.requiresNationalId && <div className="flash warn">{cfg.terminology.heldMessage}</div>}
+      {flags.simulate_payroll_lock && <div className="flash warn">{cfg.terminology.heldMessage}</div>}
       <div className="tiles">
         <div className="tile"><div className="k">Open requisitions</div><div className="v">{reqs.filter((q) => q.status === "open").length}</div><Link href="/requisitions">View all →</Link></div>
         <div className="tile"><div className="k">Talent pool (visible to you)</div><div className="v">{pool.filter((c) => canSeeCandidate(actor, c)).length}</div><Link href="/candidates">Search →</Link></div>

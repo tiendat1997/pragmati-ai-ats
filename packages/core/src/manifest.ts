@@ -49,6 +49,10 @@ export const CAPABILITIES: Capability[] = [
   { id: "C25", name: "Talent pool search, profiles, pod-private notes", category: "Workflow", layer: "shared_core", effort: 2, tenants: BOTH, location: "apps/web/app/(app)/candidates" },
   { id: "C26", name: "Offer & hand-off orchestration (held / retry / cancel)", category: "Workflow", layer: "shared_core", effort: 3, tenants: BOTH, location: "apps/web/lib/workflow.ts" },
   { id: "C27", name: "Approvals inbox & approval rounds", category: "Workflow", layer: "shared_core", effort: 2, tenants: BOTH, location: "apps/web/app/(app)/approvals" },
+  { id: "C28", name: "Design-system token layer (PRG-DS v2) + data-tenant override contract", category: "UI component", layer: "shared_core", effort: 3, tenants: BOTH, location: "apps/web/app/globals.css, components/AppShell.tsx" },
+  { id: "C29", name: "CV-INGEST coverage badge (page/char coverage, scanned-page OCR queue)", category: "AI orchestration", layer: "shared_core", effort: 2, tenants: BOTH, location: "packages/core/src/imports.ts → extractionCoverage, components/signals.tsx" },
+  { id: "C30", name: "Zero-login guest portal: split pane, approve / hold / pass, feedback to pool", category: "UI component", layer: "shared_core", effort: 2, tenants: BOTH, location: "components/GuestReview.tsx, lib/guest.ts" },
+  { id: "C31", name: "Shortlists & review-link tracker", category: "Workflow", layer: "shared_core", effort: 2, tenants: BOTH, location: "apps/web/app/(app)/shortlists" },
 
   // ---------------- Tenant configuration (same code, different values) ----------------
   { id: "K01", name: "Brand theme tokens & terminology", category: "UI component", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → theme" },
@@ -57,6 +61,7 @@ export const CAPABILITIES: Capability[] = [
   { id: "K04", name: "Integration endpoints, payroll-lock window, webhook mapping", category: "Integration", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → integration" },
   { id: "K05", name: "Bilingual copy & guest-portal wording (VI/EN)", category: "UI component", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → terminology" },
   { id: "K06", name: "Hiring rules & stage terminology (required HCM fields, placement lock)", category: "Workflow", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → hiring, stageLabels" },
+  { id: "K07", name: "UI contract: shell layout, density, white-label wordmark, FinOps visibility, feature flags", category: "UI component", layer: "tenant_config", effort: 2, tenants: BOTH, location: "packages/tenants/src/*.ts → ui, features" },
 
   // ---------------- Tenant adapters (tenant-specific code behind a port) ----------------
   { id: "A01", name: "PeopleCore HCM adapter (positions, branches, CCCD validation)", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["carbon_bank"], location: "packages/adapters/src/hcm.ts" },
@@ -64,8 +69,13 @@ export const CAPABILITIES: Capability[] = [
   { id: "A03", name: "VN-PaySync hand-off with 48h payroll-lock hold & release", category: "Integration", layer: "tenant_adapter", effort: 4, tenants: ["carbon_bank"], location: "packages/adapters/src/handoff.ts" },
   { id: "A04", name: "Standalone no-HCM adapter (client_pod_id workspace)", category: "Integration", layer: "tenant_adapter", effort: 1, tenants: ["silico"], location: "packages/adapters/src/hcm.ts" },
   { id: "A05", name: "Guest client sign-off approval", category: "Workflow", layer: "tenant_adapter", effort: 2, tenants: ["silico"], location: "packages/adapters/src/approval.ts" },
-  { id: "A06", name: "Bench-Allocation ERP signed webhook (<500ms)", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["silico"], location: "packages/adapters/src/handoff.ts" },
+  { id: "A06", name: "Bench-Allocation ERP signed webhook (<500ms, nightly-lock outbox, HTTP 409 reconcile)", category: "Integration", layer: "tenant_adapter", effort: 4, tenants: ["silico"], location: "packages/adapters/src/handoff.ts" },
   { id: "A07", name: "Bench ERP inbound demand API (HMAC, idempotent)", category: "Integration", layer: "tenant_adapter", effort: 3, tenants: ["silico"], location: "apps/web/app/api/v1/erp/requisitions" },
+  { id: "A08", name: "SIL-BlindCVRedactor: server-side two-pass blind profile + NDA aliases + residual scan", category: "Guardrail", layer: "tenant_adapter", effort: 3, tenants: ["silico"], location: "packages/core/src/redaction.ts (flag blindCvRedactor), app/(app)/candidates/[id]/blind" },
+  { id: "A09", name: "Blind multi-pod soft/hard lock + collision banner", category: "Workflow", layer: "tenant_adapter", effort: 2, tenants: ["silico"], location: "packages/core/src/workflow.ts → podLockFor (flag multiPodLocking)" },
+  { id: "A10", name: "Bench roll-off sync, agency 180-day ownership, Codility/English quality gate", category: "Integration", layer: "tenant_adapter", effort: 2, tenants: ["silico"], location: "apps/web/app/api/v1/erp/bench-rolloffs, lib/workflow.ts" },
+  { id: "A11", name: "Salary-edit auto-freeze + PeopleCore budget band guardrail (+15%)", category: "Guardrail", layer: "tenant_adapter", effort: 3, tenants: ["carbon_bank"], location: "packages/core/src/workflow.ts → budgetCheck, lib/workflow.ts → createOffer" },
+  { id: "A12", name: "Core Banking IT pre-start feed (48h before start)", category: "Integration", layer: "tenant_adapter", effort: 1, tenants: ["carbon_bank"], location: "lib/workflow.ts → Offer.itFeedAt" },
 ];
 
 export interface SharedCoreReport {

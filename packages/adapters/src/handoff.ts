@@ -23,7 +23,8 @@ export class VnPaySyncHandoff implements HandoffPort {
 
 /**
  * Silico: Bench-Allocation ERP placement webhook. HMAC-SHA256 signed, idempotency key,
- * <500ms SLA. On failure the record is kept for outbox retry — never lost, never blocking.
+ * <500ms SLA. Nightly maintenance lock → queued (deferred_maintenance); HTTP 409 → idempotent
+ * reconcile; any other failure is kept for outbox retry — never lost, never blocking.
  */
 export class BenchErpWebhookHandoff implements HandoffPort {
   readonly name = "bench_erp_webhook";
@@ -42,12 +43,19 @@ export class BenchErpWebhookHandoff implements HandoffPort {
     });
     const signature = `sha256=${hmac(ctx.signingSecret, payload)}`;
     const base = { handoffId, tenantId: args.tenantId, requisitionId: args.req.requisitionId, candidateId: args.candidate.candidateId, target: this.target, at: ctx.now.toISOString(), signature };
+    if (ctx.maintenanceActive) {
+      return { ...base, status: "deferred_maintenance", latencyMs: Date.now() - t0, detail: "ERP nightly maintenance lock (01:00–01:30 ICT): placement sync queued in the outbox, retried automatically after the window." };
+    }
     if (!ctx.webhookUrl) {
       return { ...base, status: "delivered", latencyMs: Date.now() - t0, detail: "Webhook signed (no endpoint configured — dry run)." };
     }
     try {
       const res = await fetch(ctx.webhookUrl, { method: "POST", headers: { "content-type": "application/json", "x-pragmati-signature": signature }, body: payload, signal: AbortSignal.timeout(2000) });
       const latencyMs = Date.now() - t0;
+      if (res.status === 409) {
+        // Already allocated with this idempotency key / placement — the ERP is the source of truth: reconcile, don't fail.
+        return { ...base, status: "delivered", latencyMs, detail: `ERP HTTP 409 (already allocated) handled idempotently in ${latencyMs}ms — records reconciled, no duplicate placement.` };
+      }
       if (!res.ok) return { ...base, status: "failed", latencyMs, detail: `ERP returned HTTP ${res.status} — kept in outbox for retry` };
       return { ...base, status: "delivered", latencyMs, detail: `ERP acknowledged (HTTP ${res.status}) in ${latencyMs}ms — SLA ${latencyMs < 500 ? "met" : "MISSED"}` };
     } catch (e) {

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewCandidate({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const user = await requireTenantUser("candidate.manage");
-  const { actor } = user;
+  const { actor, cfg } = user;
   const sp = await searchParams;
   const r = await repo();
   const reqs = await r.listRequisitions(actor, { status: "open" });
@@ -37,6 +37,20 @@ export default async function NewCandidate({ searchParams }: { searchParams: Pro
                 {reqs.map((q) => <option key={q.requisitionId} value={q.requisitionId}>{q.title} · {q.code}</option>)}
               </select>
             </label>
+            {(cfg.features.benchSupply || cfg.features.agencyOwnership) && (
+              <>
+                <label className="field">
+                  <span>Supply source</span>
+                  <select name="supplyType" defaultValue="external_direct">
+                    <option value="external_direct">External direct</option>
+                    {cfg.features.benchSupply && <option value="internal_bench">{cfg.terminology.internalSupply}</option>}
+                    {cfg.features.agencyOwnership && <option value="external_agency">External headhunter agency</option>}
+                  </select>
+                </label>
+                <label className="field"><span>Agency name (agency submissions)</span><input name="agencyName" placeholder="e.g. ApexTech VN" /><small>First submittal owns the candidate for 180 days; duplicates are blocked.</small></label>
+                <label className="field"><span>Bench roll-off date (bench only)</span><input name="rolloffDate" type="date" /></label>
+              </>
+            )}
             <div className="field">
               <span>Consent & visibility</span>
               <label className="check"><input type="checkbox" name="consent" /> Candidate consented to processing (Decree 13)</label>

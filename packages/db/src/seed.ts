@@ -4,7 +4,8 @@
  * exercise every guardrail; a seeded generator adds bulk volume so Tier-1 filtering and the
  * top-K cost cap are visible (Silico recruiters upload 50–150 CVs per JD).
  */
-import type { Application, Candidate, CvPage, Requisition, Role, TenantId } from "@pragmati/core/client";
+import type { Application, ApprovalVote, Candidate, CvPage, Requisition, Role, TenantId } from "@pragmati/core/client";
+import { extractionCoverage } from "@pragmati/core";
 
 const CREATED = "2026-12-08T02:30:00.000Z";
 
@@ -28,6 +29,7 @@ export const REQUISITIONS: Requisition[] = [
     confidentialityTier: "standard",
     hcmPositionId: "POS-CB-4410",
     costCenter: "CC-RET-D1",
+    budgetMonthlyVnd: 15000000,
     openings: 4,
     status: "open",
     createdAt: CREATED,
@@ -53,6 +55,7 @@ export const REQUISITIONS: Requisition[] = [
     confidentialityTier: "standard",
     hcmPositionId: "POS-CB-5120",
     costCenter: "CC-RISK-HO",
+    budgetMonthlyVnd: 60000000,
     openings: 1,
     status: "open",
     createdAt: CREATED,
@@ -77,6 +80,7 @@ export const REQUISITIONS: Requisition[] = [
     confidentialityTier: "standard",
     hcmPositionId: "POS-CB-6230",
     costCenter: "CC-CRD-TD",
+    budgetMonthlyVnd: 45000000,
     openings: 2,
     status: "open",
     createdAt: CREATED,
@@ -99,6 +103,7 @@ export const REQUISITIONS: Requisition[] = [
     confidentialityTier: "exec_band_L9",
     hcmPositionId: "POS-CB-9901",
     costCenter: "CC-EXEC",
+    budgetMonthlyVnd: 450000000,
     openings: 1,
     status: "open",
     createdAt: CREATED,
@@ -250,6 +255,24 @@ export const SHOWCASE: Showcase[] = [
     fullName: "Ngô Bảo Ngọc", headline: "Credit Assistant — 1 year", yearsExperience: 1, location: "Thủ Đức, HCMC",
     pages: pages("NGÔ BẢO NGỌC\n1 year credit assistant: CIC lookups, loan file preparation, Excel."),
   },
+  // ===== Clean Data Room v2.0 fixtures =====
+  {
+    note: "CDR v2 §5.4 — scanned-image Mekong Delta teller PDF: 0 text pages → CV-INGEST 'needs OCR', manual review (never a silent 0%)",
+    candidateId: "CB-C-0005", tenantId: "carbon_bank", requisitionIds: ["CB-REQ-2026-0141"],
+    fullName: "Thạch Thị Sa Rinh", headline: "Giao dịch viên — Chi nhánh Sóc Trăng (scanned CV)", yearsExperience: 3, location: "Sóc Trăng",
+    pages: pages("", "", ""),
+  },
+  {
+    note: "CDR v2 §5.4 — 12-year Corporate Credit Director, 4-page bilingual CV; IFRS 9 / CIC evidence on pages 3–4 (> 4,096 chars)",
+    candidateId: "CB-C-0022", tenantId: "carbon_bank", requisitionIds: ["CB-REQ-2026-0163"],
+    fullName: "Lâm Quốc Hưng", headline: "Corporate Credit Director — 12 years", yearsExperience: 12, location: "Quận 1, HCMC",
+    pages: pages(
+      "LÂM QUỐC HƯNG — Giám đốc Tín dụng Doanh nghiệp\nTóm tắt: 12 năm ngân hàng thương mại, quản lý danh mục 9.000 tỷ đồng. " + "Leadership, credit committee, portfolio strategy. ".repeat(45),
+      "2014–2018: Relationship Manager, Corporate Banking. " + "Client coverage, deal structuring, covenant monitoring. ".repeat(45),
+      "2018–nay: Corporate Credit Director. Thẩm định tín dụng doanh nghiệp lớn & SME, financial statement analysis, CIC checks, IFRS 9 ECL staging and provisioning, credit risk rating models.",
+      "Certifications: CFA Level III, Advanced Excel modelling. Languages: Tiếng Việt, English (C1).",
+    ),
+  },
   // ===== Carbon Bank · Exec (exec_band_L9) =====
   {
     note: "exec_band_L9: invisible to recruiter persona; visible to HR exec (CLUE-3 fix)",
@@ -297,6 +320,38 @@ export const SHOWCASE: Showcase[] = [
     candidateId: "SIL-C-1005", tenantId: "silico", requisitionIds: ["SIL-DEM-8812"], podId: "pod_eu_insurtech", exclusivityLock: true,
     fullName: "Hồ Thanh Sơn", headline: "Senior Go Engineer (EU-exclusive)", yearsExperience: 7, location: "Hanoi",
     pages: pages("HO THANH SON\n7 years Go, PostgreSQL, Kafka for an EU insurer. Exclusive to EU InsurTech pod under client agreement."),
+  },
+  // ===== Silico · Clean Data Room v2.0 fixtures =====
+  {
+    note: "CDR v2 §5.4 — 10-yr Principal Java Architect, 6-page CV with footer phone, GitHub/LinkedIn URLs and NDA client name (Stripe) → 1-click blind CV stress test; internal bench roll-off",
+    candidateId: "SIL-C-1010", tenantId: "silico", requisitionIds: ["SIL-DEM-8812"], podId: "pod_us_core",
+    fullName: "Lê Quang Minh", headline: "Principal Java & Go Architect", yearsExperience: 10, location: "HCMC",
+    pages: pages(
+      "LÊ QUANG MINH · Principal Java & Go Architect\nContact: +84 908 552 119 | minh.le.arch@mailbox.vn\nLinks: github.com/minhle-arch | linkedin.com/in/lequangminh\nSummary: 10 years distributed systems. " + "Architecture reviews, mentoring, incident leadership. ".repeat(25),
+      "2016–2018: Java Spring services for an insurance core (Allianz programme). " + "Domain modelling, batch jobs, Oracle tuning. ".repeat(30),
+      "2018–2020: e-commerce platform, Java + Kafka. " + "Event-driven design, schema registry. ".repeat(30),
+      "2020–2022: Architected multi-region Kafka & Kubernetes microservices for Stripe US Payments pod handling 14,000 TPS. Go services, PostgreSQL 15, Redis, gRPC, AWS EKS.",
+      "2022–now: Principal Architect, payments ledger (Go, PostgreSQL partitioning, Redis streams). Led 12 engineers across 2 time zones.",
+      "References available on request.\nminh.le.arch@mailbox.vn · +84 908 552 119 · github.com/minhle-arch",
+    ),
+  },
+  {
+    note: "CDR v2 §5.4 — rolling-off internal bench DevOps engineer; HARD-locked by an offer in the US SaaS pod (blocks other pods)",
+    candidateId: "SIL-C-1011", tenantId: "silico", requisitionIds: ["SIL-DEM-8831", "SIL-DEM-8812"], podId: "pod_us_saas",
+    fullName: "Phạm Gia Huy", headline: "Senior DevOps / SRE", yearsExperience: 6, location: "HCMC",
+    pages: pages("PHAM GIA HUY\n6 years DevOps/SRE: Docker, Kubernetes, Terraform, AWS, CI/CD. Some Go tooling, PostgreSQL operations, React dashboards for internal tools."),
+  },
+  {
+    note: "CDR v2 §5.4 — Go/K8s engineer submitted to two pods; in client review in US SaaS → SOFT-locked (NDA-blind) for US FinTech Core",
+    candidateId: "SIL-C-1013", tenantId: "silico", requisitionIds: ["SIL-DEM-8812", "SIL-DEM-8831"], podId: "pod_us_saas",
+    fullName: "Trương Quốc Khải", headline: "Staff Go / Kubernetes Engineer", yearsExperience: 8, location: "HCMC",
+    pages: pages("TRUONG QUOC KHAI\n8 years Go microservices, PostgreSQL, Redis, Kafka; Kubernetes multi-cluster on AWS EKS; React + TypeScript admin UIs; some Rust CLI tooling."),
+  },
+  {
+    note: "CDR v2 §5.4 — agency submission (ApexTech VN, 180-day ownership) → a second agency/sourcer uploading the same email is blocked",
+    candidateId: "SIL-C-1012", tenantId: "silico", requisitionIds: ["SIL-DEM-8831"], podId: "pod_us_saas",
+    fullName: "Trần Minh Tuấn", headline: "Senior Backend — Rust & Python", yearsExperience: 7, location: "HCMC",
+    pages: pages("TRAN MINH TUAN\n7 years backend: Rust (tokio), Python FastAPI, PostgreSQL, Docker. Some React."),
   },
   // ===== Silico · QA Lead (pod_eu_insurtech) =====
   {
@@ -394,6 +449,23 @@ function skillsFrom(c: Candidate) {
   return SKILL_VOCAB.filter((s) => new RegExp(`(^|[^\\p{L}])${s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}])`, "u").test(text)).slice(0, 10);
 }
 
+const DAY = 86400000;
+const iso = (d: number) => new Date(Date.parse(CREATED) + d * DAY).toISOString();
+
+/** Clean Data Room v2 signals layered onto seeded candidates (supply source, quality signals). */
+const SIGNALS: Record<string, Partial<Candidate>> = {
+  "SIL-C-1001": { supply: { type: "external_direct" }, quality: { codility: { score: 88, pass: true, at: iso(-3) }, english: "C1" } },
+  "SIL-C-1002": { supply: { type: "external_direct" } },
+  "SIL-C-1003": { supply: { type: "internal_bench", rolloffDate: iso(20).slice(0, 10), agency: null }, quality: { codility: { score: 91, pass: true, at: iso(-30) }, english: "C1" } },
+  "SIL-C-1004": { supply: { type: "external_direct" }, quality: { codility: { score: 41, pass: false, at: iso(-4) }, english: "B2" } },
+  "SIL-C-1010": { supply: { type: "internal_bench", rolloffDate: iso(18).slice(0, 10), agency: null }, quality: { codility: { score: 94, pass: true, at: iso(-10) }, english: "C1" } },
+  "SIL-C-1011": { supply: { type: "internal_bench", rolloffDate: iso(25).slice(0, 10), agency: null }, quality: { codility: { score: 82, pass: true, at: iso(-12) }, english: "B2" } },
+  "SIL-C-1012": { supply: { type: "external_agency", rolloffDate: null, agency: { name: "ApexTech VN", submittedAt: iso(-2), ownedUntil: iso(178) } }, quality: { english: "B2" } },
+  "SIL-C-1013": { supply: { type: "external_direct" }, quality: { codility: { score: 89, pass: true, at: iso(-6) }, english: "C1" } },
+  "SIL-C-2001": { supply: { type: "external_direct" }, quality: { english: "C1" } },
+  "SIL-C-3002": { supply: { type: "external_direct" }, quality: { codility: { score: 86, pass: true, at: iso(-8) }, english: "C1" } },
+};
+
 export function buildCandidates(): Candidate[] {
   const showcase: Candidate[] = SHOWCASE.map(({ note: _note, ...c }) => ({
     languages: ["vi", "en"],
@@ -410,6 +482,9 @@ export function buildCandidates(): Candidate[] {
   return all.map((c, i) => ({
     ...c,
     ...contacts(c, i),
+    ...(c.tenantId === "silico" && !SIGNALS[c.candidateId] ? { supply: { type: "external_direct" as const } } : {}),
+    ...SIGNALS[c.candidateId],
+    extraction: extractionCoverage(c.pages),
     skills: skillsFrom(c),
     availability: "available",
     consent: { status: c.source === "upload" ? "verified" : "board_export_unverified", at: c.source === "upload" ? CREATED : undefined },
@@ -417,6 +492,32 @@ export function buildCandidates(): Candidate[] {
     createdBy: "seed",
     updatedAt: c.appliedAt,
   }));
+}
+
+type Hist = Application["history"][number];
+const path = (stages: Application["stage"][], by: string, startDay: number): Hist[] =>
+  stages.map((to, i) => ({ from: i === 0 ? null : stages[i - 1], to, by: i === 0 ? "seed" : by, at: iso(startDay + i), reasonCode: null, note: null }));
+
+/** Applications seeded beyond "sourced" to prove clinic asks live (locks, salary freeze). */
+const ADVANCED: Record<string, Partial<Application>> = {
+  // Salary-edit freeze: dual-approved at 16.0M VND; editing salary on the offer re-opens the matrix.
+  "APP-0141-CB-C-0004": { stage: "offer", band: "A", score: 0.86, proposedSalary: 16000000, approvedSalary: 16000000, history: path(["sourced", "screening", "shortlisted", "in_review", "offer"], "u_cb_khanh", -4) },
+  // Soft lock: in client review in the US SaaS pod.
+  "APP-8831-SIL-C-1013": { stage: "in_review", band: "A", score: 0.84, history: path(["sourced", "screening", "shortlisted", "in_review"], "u_si_ussaas", -3) },
+  // Hard lock: client approved (offer) in the US SaaS pod.
+  "APP-8831-SIL-C-1011": { stage: "offer", band: "B", score: 0.71, history: path(["sourced", "screening", "shortlisted", "in_review", "offer"], "u_si_ussaas", -5) },
+};
+
+/** Seeded approval votes matching ADVANCED (round 1). */
+export function buildVotes(): ApprovalVote[] {
+  const v = (applicationId: string, requisitionId: string, candidateId: string, tenantId: Candidate["tenantId"], node: string, actor: string, day: number): ApprovalVote => ({
+    round: 1, applicationId, requisitionId, candidateId, tenantId, node, decision: "approved", actor, comment: "Seeded approval", justification: "Seeded approval", decisionHash: `seed-${applicationId}-${node}`, at: iso(day),
+  });
+  return [
+    v("APP-0141-CB-C-0004", "CB-REQ-2026-0141", "CB-C-0004", "carbon_bank", "branch_manager", "u_cb_branch", -1),
+    v("APP-0141-CB-C-0004", "CB-REQ-2026-0141", "CB-C-0004", "carbon_bank", "risk_committee", "u_cb_risk", 0),
+    v("APP-8831-SIL-C-1011", "SIL-DEM-8831", "SIL-C-1011", "silico", "client_hiring_manager", "guest:seed", -1),
+  ];
 }
 
 /** Every seeded candidate starts as an application in "sourced" on each requisition it applied to. */
@@ -435,6 +536,7 @@ export function buildApplications(cands: Candidate[]): Application[] {
         createdAt: c.appliedAt,
         updatedAt: c.appliedAt,
         createdBy: "seed",
+        ...ADVANCED[`APP-${rid.slice(-4)}-${c.candidateId}`],
       };
     }),
   );

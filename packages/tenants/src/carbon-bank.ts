@@ -3,7 +3,8 @@ import type { TenantConfig } from "@pragmati/core/client";
 /**
  * Carbon Bank — Pilot A: Integrated Suite motion (hcm_coupled).
  * 3,400 employees · 42 branches · $285K renewal in 90 days · Decree 13 + SBV Circular 09.
- * Renders in the native Pragmati Design System (it lives inside the Pragmati workbench).
+ * Renders in the native Pragmati Design System v2.0 (PRG-DS-2026-v2.0): Modern Precision Teal,
+ * blue-slate neutrals, compact VDI density (32px controls, 38px rows), left rail.
  */
 export const carbonBank: TenantConfig = {
   tenantId: "carbon_bank",
@@ -16,14 +17,14 @@ export const carbonBank: TenantConfig = {
   theme: {
     brandName: "Pragmati",
     productName: "TalentFlow AI · Workbench",
-    colorPrimary: "#1E40AF",
+    colorPrimary: "#0F766E",
     colorPrimaryContrast: "#FFFFFF",
-    colorAccent: "#0E7490",
+    colorAccent: "#4338CA",
     colorSurface: "#FFFFFF",
-    colorSurfaceAlt: "#F4F6FA",
-    colorBorder: "#D9DEE8",
+    colorSurfaceAlt: "#F8FAFC",
+    colorBorder: "#E2E8F0",
     colorText: "#0F172A",
-    colorTextMuted: "#526079",
+    colorTextMuted: "#64748B",
     radius: "6px",
     fontFamily: "'Inter', 'Be Vietnam Pro', system-ui, sans-serif",
     density: "compact", // Citrix VDI 1366x768
@@ -53,6 +54,31 @@ export const carbonBank: TenantConfig = {
     stageLabels: { in_review: "Matrix approval", offer: "Offer", hired: "Hired" },
     handoffSystemName: "PeopleCore / VN-PaySync",
     heldMessage: "Held: VN-PaySync 48h payroll lock — released automatically when the lock lifts",
+    orgScope: "Branch",
+    candidatePool: "Candidates",
+    reviewerRole: "Risk Committee reviewer",
+    internalSupply: "Internal transfer",
+    offers: "Offers & hand-off",
+  },
+  ui: {
+    designSystem: "PRG-DS-2026-v2.0",
+    dataTenant: null,
+    shellLayout: "left_rail",
+    brandName: "Pragmati",
+    wordmark: "TalentFlow AI-ATS",
+    subtext: "Carbon Bank Vietnam",
+    showCoreHcmChrome: true,
+    showRecruiterFinOps: true,
+  },
+  features: {
+    blindCvRedactor: false,
+    multiPodLocking: false,
+    benchSupply: false,
+    agencyOwnership: false,
+    qualitySignals: false,
+    salaryApprovalFreeze: true,
+    budgetCapPct: 15,
+    itFeedHoursBeforeStart: 48,
   },
   hiring: { requiresNationalId: true, requiresBranchCode: true, placementLocksCandidate: false },
   kpis: { baselineLabel: "Time-to-Offer", baselineValue: 46, targetValue: 24, unit: "days", lagging: "$285K renewal defended" },

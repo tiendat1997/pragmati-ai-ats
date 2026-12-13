@@ -199,6 +199,9 @@ export async function createCandidateAction(_prev: ActionResult | null, fd: Form
         confidential: fd.get("confidential") === "on",
         exclusiveToPod: fd.get("exclusive") === "on",
         source: (str(fd, "source") as never) || "manual",
+        supplyType: (str(fd, "supplyType") as never) || undefined,
+        agencyName: str(fd, "agencyName") || undefined,
+        rolloffDate: str(fd, "rolloffDate") || undefined,
       },
       str(fd, "requisitionId") || undefined,
     );
@@ -264,7 +267,8 @@ export async function moveStageAction(_prev: ActionResult | null, fd: FormData):
   try {
     const u = await requireTenantUser("pipeline.move");
     const r = await repo();
-    await wf.moveStage(r, u.cfg, u.actor, str(fd, "applicationId"), str(fd, "to") as Stage, str(fd, "reasonCode") || null, str(fd, "note") || null);
+    const salary = Number(str(fd, "proposedSalary").replace(/[^\d]/g, "")) || null;
+    await wf.moveStage(r, u.cfg, u.actor, str(fd, "applicationId"), str(fd, "to") as Stage, str(fd, "reasonCode") || null, str(fd, "note") || null, { proposedSalary: salary });
     revalidatePath(`/requisitions/${str(fd, "requisitionId")}`);
     return { ok: true, message: "Moved." };
   } catch (e) {
@@ -312,7 +316,7 @@ export async function createOfferAction(_prev: ActionResult | null, fd: FormData
   try {
     const u = await requireTenantUser("offer.manage");
     const r = await repo();
-    const offer = await wf.createOffer(r, u.cfg, u.actor, str(fd, "applicationId"), { startDate: str(fd, "startDate"), nationalId: str(fd, "nationalId") || undefined, branchCode: str(fd, "branchCode") || undefined }, await origin());
+    const offer = await wf.createOffer(r, u.cfg, u.actor, str(fd, "applicationId"), { startDate: str(fd, "startDate"), nationalId: str(fd, "nationalId") || undefined, branchCode: str(fd, "branchCode") || undefined, salary: Number(str(fd, "salary").replace(/[^\d]/g, "")) || null }, await origin());
     revalidatePath(`/requisitions/${str(fd, "requisitionId")}`);
     revalidatePath("/offers");
     if (offer.status === "rejected") return { ok: false, error: offer.errors.map((e) => e.split(": ").slice(1).join(": ")).join(" ") };
@@ -326,6 +330,11 @@ export async function createOfferAction(_prev: ActionResult | null, fd: FormData
       offer.status === "delivered" ? "ok" : "warn",
     );
   } catch (e) {
+    if (e instanceof wf.SalaryFrozen) {
+      revalidatePath(`/requisitions/${str(fd, "requisitionId")}`);
+      revalidatePath("/approvals");
+      redirect(flashUrl(`/requisitions/${str(fd, "requisitionId")}`, e.message, "warn"));
+    }
     return fail(e);
   }
   redirect(target);
@@ -473,4 +482,17 @@ export async function resetDemoDataAction(_prev: ActionResult | null, fd: FormDa
 export async function permissionCheck(perm: Parameters<typeof can>[1]) {
   const me = await requireUser();
   return can(me.role, perm);
+}
+
+export async function setQualityAction(_prev: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  try {
+    const u = await requireTenantUser("candidate.manage");
+    const r = await repo();
+    const raw = str(fd, "codility");
+    await wf.setQuality(r, u.cfg, u.actor, str(fd, "candidateId"), { codilityScore: raw === "" ? null : Number(raw), english: str(fd, "english") || null });
+    revalidatePath(`/candidates/${str(fd, "candidateId")}`);
+    return { ok: true, message: "Quality signals saved." };
+  } catch (e) {
+    return fail(e);
+  }
 }

@@ -29,6 +29,9 @@ Each customer's staff sign in with their own accounts and run the full hiring wo
 | **AI screening** | Async, streamed, evidence-cited screening. Only the top-K candidates go to the LLM. Built-in guardrails:<br>• PII redaction<br>• prompt-injection sandbox<br>• rubric grounding<br>• cache, cost cap, circuit breaker and per-tenant kill-switch |
 | **Approvals** | An approvals inbox for branch managers and the risk committee: parallel quorum, masked identities, hash-stamped decisions. Seat-less, time-boxed review links for Silico's clients. |
 | **Offers & hand-off** | PeopleCore validation (CCCD and branch codes). The VN-PaySync payroll lock holds the hand-off and releases it automatically. A signed Bench ERP placement webhook marks the candidate Placed and withdraws them from other pods. Retry and cancel are available. |
+| **Design systems** | Pragmati DS v2.0 tokens (teal, slate, compact VDI, left rail) for Carbon Bank and the platform; the Silico DS v1.0 white-label layer (`data-tenant="silico"`: cobalt, zinc, comfortable density, 56px top-nav, zero Pragmati chrome) on the **same components**. |
+| **Silico clinic asks (CDR v2.0)** | 1-click server-side blind CV with residual-PII scan · NDA-blind soft/hard multi-pod locks · bench roll-off sync (`/api/v1/erp/bench-rolloffs`) · agency 180-day ownership & duplicate block · Codility/English quality gate · ERP nightly-lock outbox & HTTP 409 reconcile · white-label guest portal (Request Interview / Hold / Pass) · no cost popups for recruiters. |
+| **Carbon Bank clinic asks (CDR v2.0)** | Budget guardrail (+15%) · post-approval salary-edit auto-freeze → new matrix round · 48h pre-start Core Banking IT feed · scanned-CV coverage badge (OCR queue, never a silent 0%). |
 | **Governance** | Hash-chained audit log, live JSON telemetry (FDE Inspector), and an impact dashboard. Pragmati platform staff manage controls but can't see candidates. |
 
 ## Sign in (pilot accounts)

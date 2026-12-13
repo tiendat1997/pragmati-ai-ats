@@ -3,8 +3,9 @@ import type { TenantConfig } from "@pragmati/core/client";
 /**
  * Silico — Pilot B: Standalone land motion (no PeopleCore).
  * 1,900 engineers · 180+ placements/quarter · $135K initial ACV · US/EU client-pod ring-fencing.
- * White-label theme: token values below are the single place to swap in the official
- * Silico Design System once released (Saturday clinic, Dec 12).
+ * White-label override of Pragmati DS v2.0 → Silico DS v1.0 (SIL-DS-2026-v1.0):
+ * Electric Cobalt + Zinc, comfortable density, 56px graphite top-nav, Plus Jakarta Sans display,
+ * zero Pragmati branding anywhere (portal, guest links, emails).
  */
 export const silico: TenantConfig = {
   tenantId: "silico",
@@ -17,15 +18,15 @@ export const silico: TenantConfig = {
   theme: {
     brandName: "Silico",
     productName: "Silico Talent Delivery",
-    colorPrimary: "#6D28D9",
+    colorPrimary: "#2563EB",
     colorPrimaryContrast: "#FFFFFF",
-    colorAccent: "#0F766E",
+    colorAccent: "#4F46E5",
     colorSurface: "#FFFFFF",
-    colorSurfaceAlt: "#F6F4FB",
-    colorBorder: "#E2DDF0",
-    colorText: "#17132B",
-    colorTextMuted: "#5D5878",
-    radius: "10px",
+    colorSurfaceAlt: "#FAFAFA",
+    colorBorder: "#E4E4E7",
+    colorText: "#09090B",
+    colorTextMuted: "#71717A",
+    radius: "8px",
     fontFamily: "'Inter', 'Be Vietnam Pro', system-ui, sans-serif",
     density: "comfortable",
     logoGlyph: "S",
@@ -45,24 +46,58 @@ export const silico: TenantConfig = {
     { actorId: "sil-pod-us-saas", displayName: "Recruiter · Pod US SaaS", title: "Mai Truong's team (SH-8)", role: "recruiter", podId: "pod_us_saas", claims: [], stakeholderId: "SH-8" },
   ],
   pods: [
-    { podId: "pod_us_core", label: "US FinTech Core" },
-    { podId: "pod_eu_insurtech", label: "EU InsurTech" },
-    { podId: "pod_us_saas", label: "US SaaS" },
+    { podId: "pod_us_core", label: "US FinTech Core", retentionDays: 90, regime: "US · 90-day retention" },
+    { podId: "pod_eu_insurtech", label: "EU InsurTech", retentionDays: 180, regime: "EU GDPR · 180-day retention" },
+    { podId: "pod_us_saas", label: "US SaaS", retentionDays: 90, regime: "US · 90-day retention" },
   ],
   adapters: { llm: "mock", hcm: "none", approval: "guest_client", handoff: "bench_erp_webhook" },
   terminology: {
-    requisition: "Client demand (Bench ERP)",
-    shortlist: "Client shortlist",
-    handoffCta: "Place on Bench ERP (webhook)",
-    approvalTitle: "Client hiring-manager sign-off (guest link)",
+    requisition: "Active Demands",
+    shortlist: "Shortlists & Guest Links",
+    handoffCta: "Sync placement to Bench-Allocation ERP",
+    approvalTitle: "Delivery Pod Lead + Client Review",
     stageLabels: { in_review: "Client review", offer: "Client approved", hired: "Placed" },
-    handoffSystemName: "Bench ERP",
-    heldMessage: "Waiting for the Bench ERP to accept hand-offs again",
+    handoffSystemName: "Bench-Allocation ERP",
+    heldMessage: "ERP nightly maintenance lock (01:00–01:30 ICT) — sync queued, retries automatically",
+    orgScope: "Client Pod",
+    candidatePool: "Unified Talent Pool",
+    reviewerRole: "Client Engineering Lead",
+    internalSupply: "Internal Bench (Rolling Off)",
+    offers: "Placements & ERP Sync",
+  },
+  ui: {
+    designSystem: "SIL-DS-2026-v1.0",
+    dataTenant: "silico",
+    shellLayout: "top_nav",
+    brandName: "Silico",
+    wordmark: "Talent Platform",
+    subtext: "Engineering Talent Delivery",
+    showCoreHcmChrome: false,
+    showRecruiterFinOps: false,
+  },
+  features: {
+    blindCvRedactor: true,
+    multiPodLocking: true,
+    benchSupply: true,
+    agencyOwnership: true,
+    qualitySignals: true,
+    salaryApprovalFreeze: false,
+    budgetCapPct: null,
+    itFeedHoursBeforeStart: null,
+  },
+  /** NDA alias dictionary: confidential client / employer names never reach a guest browser. */
+  ndaAliases: {
+    "Stripe": "US FinTech Client",
+    "Northwind Payments": "US FinTech Client",
+    "Allianz": "EU Tier-1 Insurer",
+    "Helvetia Re": "EU Tier-1 Insurer",
+    "Contoso Health": "US Healthcare SaaS Client",
+    "Acme Ledger": "US FinTech Client",
   },
   hiring: { requiresNationalId: false, requiresBranchCode: false, placementLocksCandidate: true },
   kpis: { baselineLabel: "Time-to-Shortlist", baselineValue: 120, targetValue: 4, unit: "hours", lagging: "180+ placements/quarter, $135K ACV" },
   compliance: ["US/EU client-pod ring-fencing", "GDPR Chapter V SCCs", "Anonymised external review"],
   costPerEvalTargetUsd: 0.08,
   policy: { dataResidency: "vn-hcm-1", retentionDays: 180, guestLinkTtlHours: 72, guestAudience: "client_hiring_manager" },
-  integration: { target: "Bench-Allocation ERP", webhookPath: "/api/mock/bench-erp/webhook", webhookSlaMs: 500 },
+  integration: { target: "Bench-Allocation ERP", webhookPath: "/api/mock/bench-erp/webhook", webhookSlaMs: 500, maintenanceWindowIct: "01:00-01:30" },
 };

@@ -55,6 +55,8 @@ export interface ApprovalPort {
 export interface HandoffContext {
   now: Date;
   payrollLockActive: boolean;
+  /** Downstream ERP maintenance lock (Silico: nightly 01:00–01:30 ICT) — sync is queued, not failed. */
+  maintenanceActive?: boolean;
   signingSecret: string;
   webhookUrl?: string;
 }

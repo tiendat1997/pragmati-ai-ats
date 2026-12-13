@@ -18,9 +18,11 @@ export default async function Offers() {
   const cands = new Map((await r.getCandidates(cfg.tenantId, offers.map((o) => o.candidateId))).map((c) => [c.candidateId, c]));
   const flags = await r.getFlags(cfg.tenantId);
   const held = offers.filter((o) => o.status === "held").length;
+  const standalone = cfg.ui.shellLayout === "top_nav";
+  const handoffs = standalone ? (await r.listHandoffs(cfg.tenantId)).slice(0, 25) : [];
   return (
-    <AppShell user={user} active="/offers" title={`Offers & hand-off to ${cfg.terminology.handoffSystemName}`}>
-      {flags.simulate_payroll_lock && cfg.hiring.requiresNationalId && <div className="flash warn">{cfg.terminology.heldMessage}</div>}
+    <AppShell user={user} active="/offers" title={standalone ? `ERP Webhooks · ${cfg.terminology.offers}` : `Offers & hand-off to ${cfg.terminology.handoffSystemName}`}>
+      {flags.simulate_payroll_lock && <div className="flash warn">{cfg.terminology.heldMessage}</div>}
       <div className="row">
         <span className="chip">{offers.length} offers</span>
         <span className="chip warn">{held} held</span>
@@ -36,7 +38,7 @@ export default async function Offers() {
       </div>
       <div className="card" style={{ overflow: "auto" }}>
         <table className="t">
-          <thead><tr><th>Candidate</th><th>Requisition</th><th>Start</th><th>HCM fields</th><th>Status</th><th>Last hand-off</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Candidate</th><th>Requisition</th><th>Start</th><th>{cfg.hiring.requiresNationalId ? "HCM fields" : "Sync"}</th><th>Status</th><th>Last hand-off</th><th>Actions</th></tr></thead>
           <tbody>
             {offers.map((o) => {
               const c = cands.get(o.candidateId);
@@ -44,10 +46,10 @@ export default async function Offers() {
                 <tr key={o.offerId}>
                   <td>{c ? <Link href={`/candidates/${c.candidateId}`}>{c.fullName}</Link> : o.candidateId}<div className="small muted">{o.offerId}</div></td>
                   <td><Link href={`/requisitions/${o.requisitionId}`}>{reqs.get(o.requisitionId)?.title}</Link></td>
-                  <td>{o.startDate}</td>
-                  <td className="small">{cfg.hiring.requiresNationalId ? <>ID {maskNationalId(o.nationalId)}<br />{o.branchCode ?? "—"}</> : "not required"}</td>
+                  <td className="num">{o.startDate}{o.salary && cfg.ui.showCoreHcmChrome ? <div className="small muted">{o.salary.toLocaleString("vi-VN")} ₫/mo</div> : null}{o.itFeedAt ? <div className="small muted" title="Core Banking nightly IT provisioning feed">IT feed {fmtDateTime(o.itFeedAt)}</div> : null}</td>
+                  <td className="small">{cfg.hiring.requiresNationalId ? <>ID {maskNationalId(o.nationalId)}<br />{o.branchCode ?? "—"}</> : "HMAC-signed · idempotency key"}</td>
                   <td>
-                    <span className={`chip ${o.status === "delivered" ? "ok" : o.status === "held" ? "warn" : o.status === "cancelled" ? "" : "bad"}`}>{o.status === "delivered" ? stageLabel(cfg, "hired") : o.status}</span>
+                    <span className={`chip ${o.status === "delivered" ? "ok" : o.status === "held" ? "warn" : o.status === "cancelled" ? "" : "bad"}`}>{o.status === "delivered" ? stageLabel(cfg, "hired") : o.status === "held" && o.heldReason === "erp_maintenance" ? "queued (ERP lock)" : o.status}</span>
                     {o.errors.length > 0 && <div className="small" style={{ color: "var(--danger)" }}>{o.errors.map((e) => e.split(": ").slice(1).join(": ")).join(" ")}</div>}
                   </td>
                   <td className="small">{o.lastHandoff ? <>{o.lastHandoff.detail}<div className="muted">{fmtDateTime(o.lastHandoff.at)} · {o.lastHandoff.latencyMs} ms</div></> : "—"}</td>
@@ -76,6 +78,27 @@ export default async function Offers() {
           </tbody>
         </table>
       </div>
+      {standalone && (
+        <div className="card">
+          <div className="card-h"><strong>Bench-Allocation ERP webhook log</strong><span className="spacer" /><span className="small muted">HMAC-SHA256 · idempotency keys · nightly lock {cfg.integration.maintenanceWindowIct} ICT → outbox · HTTP 409 → reconciled</span></div>
+          <table className="t">
+            <thead><tr><th>When</th><th>Event</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead>
+            <tbody>
+              {handoffs.map((h) => (
+                <tr key={h.handoffId}>
+                  <td className="small">{fmtDateTime(h.at)}</td>
+                  <td className="mono small">{h.handoffId}</td>
+                  <td><span className={`chip ${h.status === "delivered" ? (h.detail.includes("409") ? "" : "ok") : h.status === "failed" ? "bad" : "warn"}`}>{h.status === "delivered" && h.detail.includes("409") ? "409 handled" : h.status.replace("_", " ")}</span></td>
+                  <td className="num small">{h.latencyMs} ms</td>
+                  <td className="small">{h.detail}</td>
+                </tr>
+              ))}
+              {handoffs.length === 0 && <tr><td colSpan={5} className="muted">No webhook events yet.</td></tr>}
+            </tbody>
+          </table>
+          <div className="card-b small muted">Inbound: rolling-off bench engineers arrive via <code>POST /api/v1/erp/bench-rolloffs</code> (HMAC-signed) and appear in the Unified Talent Pool with a bench tag.</div>
+        </div>
+      )}
     </AppShell>
   );
 }

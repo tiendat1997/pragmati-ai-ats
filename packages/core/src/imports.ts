@@ -193,3 +193,12 @@ export function textToPages(text: string): CvPage[] {
   if (!parts.length) parts = [t];
   return parts.map((p, i) => ({ page: i + 1, text: p.trim() }));
 }
+
+/** Coverage of an extracted CV: pages with < 10 characters are treated as scanned images (OCR queue). */
+export function extractionCoverage(pages: { page: number; text: string }[]) {
+  const blankPages = pages.filter((p) => p.text.replace(/\s+/g, "").length < 10).map((p) => p.page);
+  const pagesWithText = pages.length - blankPages.length;
+  const chars = pages.reduce((n, p) => n + p.text.length, 0);
+  const status: "full" | "partial_scanned" | "needs_ocr" = blankPages.length === 0 ? "full" : pagesWithText === 0 ? "needs_ocr" : "partial_scanned";
+  return { pagesTotal: pages.length, pagesWithText, chars, status, blankPages };
+}

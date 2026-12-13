@@ -10,6 +10,15 @@ export const PRICING = {
   outputPerMTok: 5.0,
 };
 
+/** Unified FinOps ladder (Clean Data Room v2.0 §1.1 / §5.3). */
+export const FINOPS_LADDER = {
+  actualPerRunUsd: 4.12,
+  cachedPerEvalUsd: 0.08, // ≤ $0.08/eval cached ($0.074 target)
+  cachedPerEvalTargetUsd: 0.074,
+  dealDeskGatePerRunUsd: 0.12, // ≤ $0.12/run lifts the Q3 GA hold
+  coldBatchCeilingUsd: 0.4, // ≤ $0.35–0.40 initial cold batch (120 CVs)
+};
+
 export const BASELINE = {
   costPerRunUsd: 4.12,
   costPerEvalTargetUsd: 0.08,

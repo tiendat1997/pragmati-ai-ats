@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { BASELINE, type ConfidenceBand } from "@pragmati/core/client";
+import { BASELINE, FINOPS_LADDER, type ConfidenceBand } from "@pragmati/core/client";
 import { fmtMs, fmtUsd, streamNdjson } from "@/lib/client";
 import { EvidenceCard, type EvalView } from "./EvidenceCard";
 
@@ -23,7 +23,7 @@ interface Summary {
  * ATS-AsyncBatchDrawer: runs async AI screening for every active candidate of a requisition,
  * streams results as they're scored, then refreshes the pipeline (scores/bands on the cards).
  */
-export function ScreeningPanel({ requisitionId, canRun, candidateCount, topK, aiEnabled, costTarget }: { requisitionId: string; canRun: boolean; candidateCount: number; topK: number; aiEnabled: boolean; costTarget: number; tenant: string }) {
+export function ScreeningPanel({ requisitionId, canRun, candidateCount, topK, aiEnabled, costTarget, finops = "full" }: { requisitionId: string; canRun: boolean; candidateCount: number; topK: number; aiEnabled: boolean; costTarget: number; tenant: string; finops?: "full" | "quiet" }) {
   const router = useRouter();
   const [running, setRunning] = useState(false);
   const [rows, setRows] = useState<EvalView[]>([]);
@@ -96,14 +96,19 @@ export function ScreeningPanel({ requisitionId, canRun, candidateCount, topK, ai
             </div>
           </>
         )}
-        {summary && (
+        {summary && finops === "quiet" && (
+          <div className="row">
+            <span className="finops quiet" title="Recruiter FinOps silence: spend is tracked for admins in the Inspector, never shown as a popup"><span className="dot" />Instant cached · {summary.cacheHits}/{summary.evaluated} reused · {fmtMs(summary.durationMs)}</span>
+          </div>
+        )}
+        {summary && finops === "full" && (
           <div className="metrics">
             <M k="CVs evaluated" v={String(summary.evaluated)} d={summary.excludedByRbac ? `${summary.excludedByRbac} hidden by policy` : "full multi-page parse"} />
             <M k="LLM calls (top-K)" v={String(summary.llmCalls)} d={`${Math.max(0, summary.evaluated - summary.llmCalls - summary.cacheHits)} at $0 (Tier-1)`} />
             <M k="Cache hits" v={String(summary.cacheHits)} d="$0 re-use" />
             <M k="Fallbacks" v={String(summary.fallbacks)} d={`circuit ${summary.circuit}`} />
-            <M k="Cost per evaluation" v={fmtUsd(summary.costPerEvalUsd, 5)} d={`target ≤ $${costTarget.toFixed(2)}`} />
-            <M k="Batch cost" v={fmtUsd(summary.costUsd, 4)} d={`baseline $${BASELINE.costPerRunUsd}/run`} />
+            <M k="Cost per evaluation" v={fmtUsd(summary.costPerEvalUsd, 5)} d={`target ≤ $${costTarget.toFixed(2)} (cached $${FINOPS_LADDER.cachedPerEvalTargetUsd})`} />
+            <M k="Batch cost" v={fmtUsd(summary.costUsd, 4)} d={`baseline $${BASELINE.costPerRunUsd}/run · gate ≤ $${FINOPS_LADDER.dealDeskGatePerRunUsd}/run`} />
             <M k="Time to ranked list" v={fmtMs(summary.durationMs)} />
           </div>
         )}

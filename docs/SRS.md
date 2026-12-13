@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Document** | SRS-FDE-ATS-001 · v2.0 · 12 Dec 2026 (v2: real sign-in, roles and end-to-end recruiting workflows) |
+| **Document** | SRS-FDE-ATS-001 · v2.1 · 13 Dec 2026 (v2: real sign-in, roles and end-to-end workflows · v2.1: aligned to Clean Data Room v2.0, Pragmati DS v2.0 and Silico DS v1.0 — see §15) |
 | **Product** | Pragmati TalentFlow AI-Native ATS (FEAT-06) + Hexagonal Integration Mesh (FEAT-07) |
 | **Pilots** | Carbon Bank (hcm_coupled, $285K renewal) · Silico (standalone, $135K new ACV) |
 | **Author role** | Forward Deployed Engineer, FDE Task Force Cohort 01 |
@@ -366,3 +366,53 @@ Ports and adapters (see `docs/ARCHITECTURE.md`). The core never branches on tena
 | Shared core 60–75% | `manifest.ts` | `guardrails.test.ts` mandate test |
 | FR-70/71 | `auth.ts`, `permissions.ts`, `lib/auth.ts` | `workflow.test.ts` (auth, matrix), E2E sign-in checks |
 | FR-80–89 | `lib/workflow.ts`, `app/actions.ts`, `packages/db/src/repo.ts` | `repo.test.ts` (scoping, conditional moves, notes), E2E (31 browser checks) |
+
+| FR-90–92 | `apps/web/app/globals.css`, `components/AppShell.tsx`, `packages/tenants/src/*.ts → ui` | e2e: white-label guest DOM has no "Pragmati" |
+| FR-93/94 | `packages/core/src/redaction.ts`, `lib/guest.ts`, `app/(app)/candidates/[id]/blind` | `clean-data-room.test.ts`, e2e blind CV + guest DOM checks |
+| FR-95 | `packages/core/src/workflow.ts → podLockFor`, `lib/workflow.ts → moveStage` | `clean-data-room.test.ts`, e2e soft/hard lock |
+| FR-96/97/98 | `lib/workflow.ts → createCandidate, setQuality, upsertBenchRolloff`, `api/v1/erp/bench-rolloffs` | e2e agency duplicate, bench filter, Codility gate |
+| FR-99 | `packages/adapters/src/handoff.ts`, `api/mock/bench-erp/webhook` | `clean-data-room.test.ts` ICT window |
+| FR-100/101 | `packages/core/src/workflow.ts → budgetCheck`, `lib/workflow.ts → createOffer` | e2e budget block + salary freeze |
+| FR-102 | `lib/workflow.ts → Offer.itFeedAt` | e2e IT feed |
+| FR-103 | `packages/core/src/imports.ts → extractionCoverage`, `components/signals.tsx` | `clean-data-room.test.ts`, e2e scanned CV |
+
+---
+
+## 15. v2.1 — Clean Data Room v2.0 & design-system alignment
+
+**Sources:** PRG-CDR-2026-v2.0 (post-clinic reconciliation), PRG-DS-2026-v2.0 (Pragmati Design System), SIL-DS-2026-v1.0 (Silico white-label override pack).
+
+### 15.1 Binding standards adopted
+| Dimension | Standard | How the system meets it |
+|---|---|---|
+| Shared core | 60–75% (≈68% target), measured by capability effort, not LOC | Manifest: platform 61.3% · Carbon Bank 71.6% · Silico 69.5% (CI-enforced) |
+| FinOps ladder | $4.12/run actual → ≤ $0.08/eval cached ($0.074 target) · ≤ $0.12/run Deal Desk gate · ≤ $0.35–0.40 cold batch | `FINOPS_LADDER` constants drive the screening metrics; Tier-1 $0 scorer + content-hash cache + top-K LLM |
+| Recruiter FinOps silence (Silico) | No cost popups for daily recruiters | `ui.showRecruiterFinOps=false` → quiet "Instant cached" dot; spend stays in the admin Inspector |
+
+### 15.2 New functional requirements
+| ID | Requirement (acceptance criteria) | Tenant |
+|---|---|---|
+| FR-90 | One token layer (`--prg-*`) implements Pragmati DS v2.0: teal brand, blue-slate neutrals, locked A–D band colours, 32px controls / 38px rows, flat VDI-safe surfaces (no blur, no gradients), no `text-transform: uppercase`. | Both |
+| FR-91 | `data-tenant="silico"` re-maps the same tokens to Electric Cobalt + Zinc, 36px controls / 44px rows, 6/8/12 radii, Plus Jakarta display font. Bands are never overridden. Zero component forks. | Silico |
+| FR-92 | Shell layout is tenant config: left rail (Carbon Bank, platform) vs 56px graphite top-nav with client-pod scope, 4 primary links (Active Demands, Unified Talent Pool, Shortlists & Guest Links, ERP Webhooks), ERP sync pill and pod-isolation indicator; no HCM chrome; footer "Silico Talent Platform". | Silico |
+| FR-93 | 1-click blind CV: server-side two-pass redaction (pass 1: name, phone, email, IDs, address, compensation, protected attributes, GitHub/LinkedIn/portfolio URLs, @handles, header/footer contact lines; pass 2: NDA client/employer → tenant alias). Emits per-category token counts and a residual PII scan; export and guest display fail closed if the scan fails. | Silico |
+| FR-94 | Guest review link payloads are produced only by the FR-93 generator (no CSS blur; inspect-element safe). Silico portal: split pane, Request Interview / Hold / Pass (1-line reason required); every decision is written back to the pool as a pod-scoped note. Carbon Bank portal: Approve / Request changes-Hold / Decline. | Both |
+| FR-95 | Blind multi-pod lock derived from submittals across pods: Available → Soft-locked (client review) → Hard-locked (offer) → Placed. Other pods see the state and a collision banner that never names the rival pod or client. Hard-lock/Placed blocks shortlisting and sharing (HTTP 423). | Silico |
+| FR-96 | Supply source on the candidate master: internal bench (roll-off date), external direct, external agency. Unified Talent Pool filter by supply. | Silico |
+| FR-97 | Agency ownership: first submittal owns the candidate for 180 days; a second agency or sourcer submitting the same email/phone is blocked with the owner and window shown, and the attempt is audited. | Silico |
+| FR-98 | Quality signals: Codility score (≥ 60 pass) and English CEFR level. Shortlisting a failed-Codility candidate needs a ≥ 20-char justification. Signals (not agency names) are visible to clients. | Silico |
+| FR-99 | Bench-Allocation ERP: inbound signed `POST /api/v1/erp/bench-rolloffs` (idempotent on email); outbound placement webhook queues during the 01:00–01:30 ICT maintenance window (clock or admin toggle) and treats HTTP 409 as an idempotent reconcile, not a failure; webhook log on the ERP Webhooks page. | Silico |
+| FR-100 | Budget band guardrail: proposed or offered salary above PeopleCore budget × 1.15 is blocked with the exact limit. | Carbon Bank |
+| FR-101 | Salary-edit auto-freeze (v14.xlsm parity): the matrix approves a proposed salary; any different salary at offer time freezes the offer, moves the candidate back to Matrix approval and starts a new approval round (old votes don't count). | Carbon Bank |
+| FR-102 | Core Banking IT pre-start feed timestamp = start date 08:00 ICT − 48h, stored on every valid offer. | Carbon Bank |
+| FR-103 | CV-INGEST coverage on every candidate: pages with text / total, characters, and scanned pages (< 10 chars) routed to an OCR queue / manual review — never scored as a silent 0%. | Both |
+
+### 15.3 Seed fixtures (Clean Data Room §5.4)
+Carbon Bank: scanned Sóc Trăng teller (0/3 text pages), 12-year Corporate Credit Director (4-page bilingual), dual-approved Phạm Thu Hà offer at 16.0M ₫ (salary-edit case, budget 15.0M ₫), exec_band_L9 replacement requisition, payroll-lock toggle.
+Silico: 10-year Principal Java Architect (6-page CV with footer phone, GitHub/LinkedIn URLs and an NDA client name), AppSec prompt-injection CV, failed-Codility backend engineer, two bench roll-offs, a Go/K8s engineer submitted to two pods (soft-locked), a DevOps engineer hard-locked by an offer in another pod, and an ApexTech VN agency submission (duplicate-protected).
+
+### 15.4 Honest limits (prototype)
+* OCR itself is not run: scanned pages are detected and queued for manual review; the OCR engine is a Phase-2 adapter.
+* Draft autosave for 15-minute VDI idle timeouts, crypto-shredding of PII vault keys, 30-day handover slot overlap and per-pod retention purge jobs are specified (data-room asks) but not yet implemented; per-pod retention days are recorded in tenant config.
+* The ERP-sync pill reflects real hand-off records; "Inspector" telemetry still covers spend for admins only.
+* Annex B exclusions held: no SBV credit-check engine, no VND-USD agency FX CRM, no auto-outreach/Zoom bot, no "Do-Not-Rehire" lists in prompts.

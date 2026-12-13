@@ -74,7 +74,7 @@ export function EvidenceCard({
   }
 
   return (
-    <div className={`cand ${flash ? "flash" : ""}`}>
+    <div className={`cand ${flash ? "pulse" : ""}`}>
       <div
         className="cand-h"
         onClick={() => {

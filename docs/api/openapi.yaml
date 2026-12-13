@@ -85,7 +85,7 @@ paths:
   /api/guest/{token}/decision:
     post:
       summary: External approve/decline bound to the share token
-      requestBody: { content: { application/json: { schema: { type: object, required: [applicationId, decision], properties: { applicationId: { type: string }, decision: { type: string, enum: [approved, rejected] }, comment: { type: string } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, required: [applicationId, decision], properties: { applicationId: { type: string }, decision: { type: string, enum: [approved, rejected, hold], description: "approved = Request interview / Approve; rejected = Pass / Decline (Silico requires a 1-line comment); hold = keep in pool (no vote)" }, comment: { type: string } } } } } }
       responses: { "200": { description: "{ok, authorized}" }, "409": { description: Not awaiting review / already decided } }
   /api/v1/erp/requisitions:
     post:
@@ -107,10 +107,40 @@ paths:
                 skills: { type: array, items: { type: object, properties: { skill: { type: string }, weight: { type: integer, minimum: 1, maximum: 3 }, aliases: { type: array, items: { type: string } } } } }
                 description: { type: string }
       responses: { "201": { description: Created }, "200": { description: Duplicate demand_id }, "401": { description: bad_signature / stale timestamp } }
+  /api/v1/erp/bench-rolloffs:
+    post:
+      summary: Bench-Allocation ERP → ATS — rolling-off bench engineers join the Unified Talent Pool (HMAC as above, idempotent on email)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [engineers]
+              properties:
+                engineers:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [employee_ref, full_name, email, headline, years_experience, skills, rolloff_date]
+                    properties:
+                      employee_ref: { type: string }
+                      full_name: { type: string }
+                      email: { type: string, format: email }
+                      headline: { type: string }
+                      years_experience: { type: number }
+                      skills: { type: array, items: { type: string } }
+                      rolloff_date: { type: string, format: date }
+                      cv_text: { type: string }
+      responses: { "200": { description: "Synced (per-engineer created / updated)" }, "401": { description: bad_signature / stale timestamp }, "400": { description: Validation error } }
+  /api/candidates/{id}/blind:
+    get:
+      summary: Download a server-generated blind profile (Silico). 422 if the residual PII scan fails.
+      responses: { "200": { description: text/plain blind profile }, "422": { description: Residual PII found — export blocked } }
   /api/mock/bench-erp/webhook:
     post:
       summary: Bench ERP simulator — verifies x-pragmati-signature (sha256=HMAC) and idempotency of candidate.placed
       requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/BenchErpPlacedWebhook" } } } }
-      responses: { "200": { description: Received }, "401": { description: Bad signature } }
+      responses: { "200": { description: Received }, "401": { description: Bad signature }, "409": { description: "Engineer already allocated by another placement — the ATS reconciles idempotently" } }
   /api/admin/reset:
     post: { summary: Re-seed all data (x-admin-token header; ADMIN_TOKEN must be set), responses: { "200": { description: OK }, "401": { description: Missing token } } }

@@ -1,9 +1,9 @@
 import { hashPassword, type User } from "@pragmati/core";
-import { REQUISITIONS, SEED_USERS, DEFAULT_SEED_PASSWORD, buildApplications, buildCandidates } from "./seed.ts";
+import { REQUISITIONS, SEED_USERS, DEFAULT_SEED_PASSWORD, buildApplications, buildCandidates, buildVotes } from "./seed.ts";
 import { COLLECTIONS, type Repo } from "./repo.ts";
 
 /** Bump when the seed's shape changes: a database seeded with an older version is re-seeded. */
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 
 export async function seedDatabase(repo: Repo, password = process.env.SEED_PASSWORD || DEFAULT_SEED_PASSWORD) {
   await repo.db.drop([...COLLECTIONS]);
@@ -15,6 +15,7 @@ export async function seedDatabase(repo: Repo, password = process.env.SEED_PASSW
   const cands = buildCandidates();
   await repo.db.collection("candidates").insertMany(cands);
   await repo.db.collection("applications").insertMany(buildApplications(cands));
+  await repo.db.collection("approvals").insertMany(buildVotes());
   await repo.setMeta("seed", { version: SEED_VERSION, at });
   return { users: users.length, requisitions: REQUISITIONS.length, candidates: cands.length };
 }

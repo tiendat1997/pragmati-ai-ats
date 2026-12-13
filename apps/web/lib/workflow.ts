@@ -8,12 +8,18 @@ import "server-only";
 import type { Actor, Application, Candidate, ImportJob, Offer, Requisition, TenantConfig } from "@pragmati/core";
 import {
   ACTIVE_STAGES,
+  budgetCheck,
   canSeeCandidate,
   canSeeRequisition,
   checkTransition,
+  extractionCoverage,
+  fmtVnd,
+  inIctWindow,
   normalizeEmail,
   normalizePhone,
   parseBoardExport,
+  podLockFor,
+  qualityGate,
   sha256,
   signGuestToken,
   textToPages,
@@ -123,7 +129,12 @@ export interface CandidateInput {
   confidential?: boolean;
   exclusiveToPod?: boolean;
   source?: Candidate["source"];
+  supplyType?: "internal_bench" | "external_direct" | "external_agency";
+  agencyName?: string;
+  rolloffDate?: string;
 }
+
+const AGENCY_OWNERSHIP_DAYS = 180;
 
 export async function createCandidate(r: Repo, cfg: TenantConfig, actor: Actor, input: CandidateInput, requisitionId?: string) {
   const emailNorm = normalizeEmail(input.email);
@@ -134,6 +145,13 @@ export async function createCandidate(r: Repo, cfg: TenantConfig, actor: Actor, 
   const dupes = await r.findCandidateByContact(cfg.tenantId, emailNorm, phoneNorm);
   if (dupes.length) {
     const visible = dupes.find((d) => canSeeCandidate(actor, d));
+    if (cfg.features.agencyOwnership && input.supplyType === "external_agency") {
+      const owner = dupes.find((d) => d.supply?.agency && new Date(d.supply.agency.ownedUntil) > new Date());
+      const by = owner?.supply?.agency ? `${owner.supply.agency.name} (ownership until ${owner.supply.agency.ownedUntil.slice(0, 10)})` : dupes[0].supply?.type === "internal_bench" ? "Silico's internal bench" : "a direct application";
+      await audit(r, actor, "AGENCY_DUPLICATE_BLOCKED", (visible ?? dupes[0]).candidateId, `submitted_by=${(input.agencyName ?? "").slice(0, 60)} owner=${owner?.supply?.agency?.name ?? dupes[0].supply?.type ?? "direct"}`);
+      await emit(r, cfg.tenantId, "agency_duplicate_blocked", { agency: (input.agencyName ?? "").slice(0, 60) }, { actorRole: actor.role, surface: "workbench", metric: "guardrail" });
+      throw new HttpError(409, `Duplicate agency submission: this engineer is already in the talent pool via ${by}. No placement fee is owed to ${input.agencyName || "the submitting agency"}.${visible ? ` Existing profile: ${visible.candidateId}.` : ""}`);
+    }
     // Never reveal a restricted record (exec tier / other pod's exclusive): generic message only.
     throw new HttpError(409, visible ? `DUPLICATE:${visible.candidateId}` : "A candidate with this contact already exists and is restricted. Ask your talent admin.");
   }
@@ -153,6 +171,15 @@ export async function createCandidate(r: Repo, cfg: TenantConfig, actor: Actor, 
     source: input.source ?? "manual",
     pages: input.pages?.length ? input.pages : textToPages(input.cvText),
     appliedAt: at,
+    ...(cfg.features.benchSupply || cfg.features.agencyOwnership
+      ? {
+          supply: {
+            type: input.supplyType ?? "external_direct",
+            rolloffDate: input.supplyType === "internal_bench" ? input.rolloffDate || null : null,
+            agency: input.supplyType === "external_agency" && input.agencyName ? { name: input.agencyName.trim().slice(0, 80), submittedAt: at, ownedUntil: new Date(Date.now() + AGENCY_OWNERSHIP_DAYS * 86400_000).toISOString() } : null,
+          },
+        }
+      : {}),
     email: input.email?.trim() || null,
     phone: input.phone?.trim() || null,
     emailNorm,
@@ -164,6 +191,7 @@ export async function createCandidate(r: Repo, cfg: TenantConfig, actor: Actor, 
     createdBy: actor.actorId,
     updatedAt: at,
   };
+  c.extraction = extractionCoverage(c.pages);
   await r.createCandidate(c);
   await audit(r, actor, "CANDIDATE_CREATED", c.candidateId, `pages=${c.pages.length} source=${c.source}`);
   await emit(r, cfg.tenantId, "candidate_created", { candidate_id: c.candidateId, pages: c.pages.length, source: c.source }, { actorRole: actor.role, surface: "workbench", metric: "adoption" });
@@ -326,15 +354,37 @@ export async function approvalState(r: Repo, cfg: TenantConfig, req: Requisition
   return { nodes: port.nodes(req), votes, ...port.isAuthorized(votes, req) };
 }
 
-export async function moveStage(r: Repo, cfg: TenantConfig, actor: Actor, applicationId: string, to: Stage, reasonCode?: string | null, note?: string | null) {
+/** Blind cross-pod lock for a candidate, as seen from the viewer's pod (never reveals which pod). */
+export async function podLock(r: Repo, cfg: TenantConfig, candidateId: string, viewerPodId: string | null | undefined, availability?: string) {
+  if (!cfg.features.multiPodLocking) return null;
+  const apps = await r.listApplicationsByCandidate(cfg.tenantId, candidateId);
+  return podLockFor(apps.map((a) => ({ stage: a.stage, podId: a.podId ?? null })), viewerPodId, availability);
+}
+
+export async function moveStage(r: Repo, cfg: TenantConfig, actor: Actor, applicationId: string, to: Stage, reasonCode?: string | null, note?: string | null, opts: { proposedSalary?: number | null } = {}) {
   const app = await r.getApplication(cfg.tenantId, applicationId);
   if (!app) throw new HttpError(404, "Application not found");
   const req = await visibleRequisition(r, actor, app.requisitionId);
-  await visibleCandidate(r, actor, app.candidateId);
+  const cand = await visibleCandidate(r, actor, app.candidateId);
   const approvalAuthorized = to === "offer" ? (await approvalState(r, cfg, req, app)).authorized : false;
   const check = checkTransition({ from: app.stage, to, band: app.band ?? null, reasonCode, note, approvalAuthorized });
   if (!check.ok) throw new HttpError(422, check.error);
-  const moved = await r.moveApplication(cfg.tenantId, applicationId, app.stage, to, actor.actorId, reasonCode, note);
+  if (to === "shortlisted" && cfg.features.qualitySignals) {
+    const q = qualityGate(cand.quality, note);
+    if (q) throw new HttpError(422, q);
+  }
+  if ((to === "shortlisted" || to === "in_review") && cfg.features.multiPodLocking) {
+    const lock = await podLock(r, cfg, app.candidateId, app.podId ?? null, cand.availability);
+    if (lock && lock.elsewhere && (lock.status === "HARD_LOCKED" || lock.status === "PLACED")) throw new HttpError(423, lock.message ?? "Candidate is locked by another delivery pod.");
+  }
+  const extra: Partial<Application> = {};
+  if (to === "in_review" && cfg.features.salaryApprovalFreeze && opts.proposedSalary) {
+    const b = budgetCheck(opts.proposedSalary, req.budgetMonthlyVnd, cfg.features.budgetCapPct);
+    if (b) throw new HttpError(422, b);
+    extra.proposedSalary = opts.proposedSalary;
+    extra.approvedSalary = null;
+  }
+  const moved = await r.moveApplication(cfg.tenantId, applicationId, app.stage, to, actor.actorId, reasonCode, note, extra);
   if (!moved) throw new HttpError(409, "This card was moved by someone else. Refresh and try again.");
   const override = to === "shortlisted" && (app.band === "C" || app.band === "D");
   await audit(r, actor, `STAGE_${to.toUpperCase()}`, app.candidateId, `app=${applicationId} from=${app.stage}${reasonCode ? ` reason=${reasonCode}` : ""}${override ? " override=true" : ""}`);
@@ -376,7 +426,11 @@ export async function castVote(r: Repo, cfg: TenantConfig, voter: { actorId: str
   const at = now();
   await r.addVote({ round, tenantId: cfg.tenantId, applicationId, requisitionId: app.requisitionId, candidateId: app.candidateId, node, decision, actor: voter.actorId, comment, justification: comment, decisionHash: sha256(`${voter.actorId}|${node}|${applicationId}|${decision}|${at}`), at });
   const state = await approvalState(r, cfg, req, (await r.getApplication(cfg.tenantId, applicationId))!);
-  if (state.authorized) await r.moveApplication(cfg.tenantId, applicationId, "in_review", "offer", "system:approval_policy", null, "All approvals received");
+  if (state.authorized) {
+    const fresh = await r.getApplication(cfg.tenantId, applicationId);
+    // Salary approved = the salary the approvers saw. Any later edit re-opens approval (anti-collusion).
+    await r.moveApplication(cfg.tenantId, applicationId, "in_review", "offer", "system:approval_policy", null, "All approvals received", fresh?.proposedSalary ? { approvedSalary: fresh.proposedSalary } : {});
+  }
   if (state.rejectedBy) await r.moveApplication(cfg.tenantId, applicationId, "in_review", "shortlisted", "system:approval_policy", null, `Declined at ${state.rejectedBy}${comment ? `: ${comment.slice(0, 200)}` : ""}`);
   await r.audit({ tenantId: cfg.tenantId, actorId: voter.actorId, role: voter.role, action: `APPROVAL_${decision.toUpperCase()}`, target: app.candidateId, detail: `node=${node} app=${applicationId}` });
   await emit(r, cfg.tenantId, "approval_vote", { application_id: applicationId, node, decision, authorized: state.authorized, pending: state.pending.length }, { actorRole: voter.role as never, surface: voter.role === "external_guest" ? "guest_portal" : "workbench", metric: "approval_cycle" });
@@ -384,14 +438,36 @@ export async function castVote(r: Repo, cfg: TenantConfig, voter: { actorId: str
 }
 
 // ============================================================ offers & hand-off
-export async function createOffer(r: Repo, cfg: TenantConfig, actor: Actor, applicationId: string, input: { startDate: string; nationalId?: string; branchCode?: string }, origin: string) {
+export class SalaryFrozen extends HttpError {
+  constructor(message: string) {
+    super(409, message);
+  }
+}
+
+export async function createOffer(r: Repo, cfg: TenantConfig, actor: Actor, applicationId: string, input: { startDate: string; nationalId?: string; branchCode?: string; salary?: number | null }, origin: string) {
   const app = await r.getApplication(cfg.tenantId, applicationId);
   if (!app) throw new HttpError(404, "Application not found");
-  await visibleRequisition(r, actor, app.requisitionId);
+  const req = await visibleRequisition(r, actor, app.requisitionId);
   if (app.stage !== "offer") throw new HttpError(409, "Offers can be made only after approval.");
   const open = (await r.listOffers(cfg.tenantId, { applicationId })).find((o) => ["held", "delivered"].includes(o.status));
   if (open) throw new HttpError(409, "This candidate already has an offer in progress.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new HttpError(400, "Pick a start date.");
+  const salary = input.salary && input.salary > 0 ? Math.round(input.salary) : (app.approvedSalary ?? null);
+  if (cfg.features.salaryApprovalFreeze) {
+    const b = budgetCheck(salary, req.budgetMonthlyVnd, cfg.features.budgetCapPct);
+    if (b) {
+      await audit(r, actor, "OFFER_BLOCKED_BUDGET", app.candidateId, `app=${applicationId} salary=${salary}`);
+      await emit(r, cfg.tenantId, "offer_blocked_budget", { application_id: applicationId }, { actorRole: actor.role, surface: "workbench", metric: "guardrail" });
+      throw new HttpError(422, b);
+    }
+    if (app.approvedSalary && salary !== app.approvedSalary) {
+      // Post-approval salary edit → auto-freeze and send back to the matrix (fresh round; old votes don't count).
+      await r.moveApplication(cfg.tenantId, applicationId, "offer", "in_review", "system:salary_freeze", null, `Salary changed after approval (${fmtVnd(app.approvedSalary)} → ${fmtVnd(salary ?? 0)}) — re-approval required`, { proposedSalary: salary, approvedSalary: null });
+      await audit(r, actor, "OFFER_FROZEN_SALARY_EDIT", app.candidateId, `app=${applicationId} approved=${app.approvedSalary} new=${salary}`);
+      await emit(r, cfg.tenantId, "offer_frozen_salary_edit", { application_id: applicationId }, { actorRole: actor.role, surface: "workbench", metric: "guardrail" });
+      throw new SalaryFrozen(`Offer frozen: the salary differs from what the matrix approved (${fmtVnd(app.approvedSalary)}). The candidate was sent back to ${cfg.terminology.stageLabels.in_review ?? "approval"} for a new round.`);
+    }
+  }
   const nationalId = input.nationalId?.replace(/\s/g, "") || null;
   const hcm = adaptersFor(cfg).hcm;
   const errors = hcm.validateHire({ nationalId, branchCode: input.branchCode || null }, await r.inFlightNationalIds(cfg.tenantId));
@@ -404,6 +480,8 @@ export async function createOffer(r: Repo, cfg: TenantConfig, actor: Actor, appl
     requisitionId: app.requisitionId,
     podId: app.podId,
     startDate: input.startDate,
+    salary,
+    itFeedAt: cfg.features.itFeedHoursBeforeStart && !errors.length ? new Date(new Date(`${input.startDate}T08:00:00+07:00`).getTime() - cfg.features.itFeedHoursBeforeStart * 3600_000).toISOString() : null,
     nationalId: errors.length ? null : nationalId, // a rejected ID is never stored
     branchCode: input.branchCode || null,
     status: errors.length ? "rejected" : "held",
@@ -433,13 +511,15 @@ export async function deliverOffer(r: Repo, cfg: TenantConfig, actor: Actor, off
   const flags = await r.getFlags(cfg.tenantId);
   const rec = await adaptersFor(cfg).handoff.handoff(
     { tenantId: cfg.tenantId, req, candidate: cand, actor, startDate: offer.startDate, branchCode: offer.branchCode },
-    { now: new Date(), payrollLockActive: flags.simulate_payroll_lock, signingSecret: signingSecret(), webhookUrl: cfg.integration.webhookPath ? `${origin}${cfg.integration.webhookPath}` : undefined },
+    { now: new Date(), payrollLockActive: flags.simulate_payroll_lock, maintenanceActive: cfg.integration.maintenanceWindowIct ? flags.simulate_payroll_lock || inIctWindow(new Date(), cfg.integration.maintenanceWindowIct) : false, signingSecret: signingSecret(), webhookUrl: cfg.integration.webhookPath ? `${origin}${cfg.integration.webhookPath}` : undefined },
   );
   await r.addHandoff(rec);
-  const status: Offer["status"] = rec.status === "delivered" ? "delivered" : rec.status === "deferred_payroll_lock" ? "held" : "failed";
-  const changed = await r.updateOffer(cfg.tenantId, offerId, ["held", "failed"], { status, lastHandoff: rec }, { attempts: rec.status === "deferred_payroll_lock" ? 0 : 1 });
+  const deferred = rec.status === "deferred_payroll_lock" || rec.status === "deferred_maintenance";
+  const status: Offer["status"] = rec.status === "delivered" ? "delivered" : deferred ? "held" : "failed";
+  const heldReason: Offer["heldReason"] = rec.status === "deferred_maintenance" ? "erp_maintenance" : rec.status === "deferred_payroll_lock" ? "payroll_lock" : null;
+  const changed = await r.updateOffer(cfg.tenantId, offerId, ["held", "failed"], { status, heldReason, lastHandoff: rec }, { attempts: deferred ? 0 : 1 });
   if (!changed) throw new HttpError(409, "The offer changed meanwhile. Refresh.");
-  await emit(r, cfg.tenantId, rec.status === "delivered" ? "handoff_sent" : rec.status === "deferred_payroll_lock" ? "handoff_held" : "handoff_failed", { offer_id: offerId, target: rec.target, latency_ms: rec.latencyMs }, { actorRole: actor.role, surface: "api", metric: "handoff_latency" });
+  await emit(r, cfg.tenantId, rec.status === "delivered" ? "handoff_sent" : deferred ? "handoff_held" : "handoff_failed", { offer_id: offerId, target: rec.target, latency_ms: rec.latencyMs }, { actorRole: actor.role, surface: "api", metric: "handoff_latency" });
   await audit(r, actor, `HANDOFF_${rec.status.toUpperCase()}`, offer.candidateId, `offer=${offerId} target=${rec.target} latency=${rec.latencyMs}ms`);
   if (status === "delivered") await completeHire(r, cfg, actor, offer);
   return { ...offer, status, lastHandoff: rec };
@@ -484,4 +564,66 @@ export async function releaseHeld(r: Repo, cfg: TenantConfig, actor: Actor, orig
   }
   if (held.length) await emit(r, cfg.tenantId, "handoff_released", { held: held.length, delivered }, { actorRole: actor.role, surface: "api", metric: "handoff_latency" });
   return { held: held.length, delivered };
+}
+
+/** Recruiter-entered quality signals (Codility, English readiness). */
+export async function setQuality(r: Repo, cfg: TenantConfig, actor: Actor, candidateId: string, input: { codilityScore?: number | null; english?: string | null }) {
+  if (!cfg.features.qualitySignals) throw new HttpError(404, "Not available for your organisation.");
+  const c = await visibleCandidate(r, actor, candidateId);
+  const q = { ...(c.quality ?? {}) };
+  if (input.codilityScore != null) {
+    if (input.codilityScore < 0 || input.codilityScore > 100) throw new HttpError(400, "Codility score must be 0–100.");
+    q.codility = { score: input.codilityScore, pass: input.codilityScore >= 60, at: now() };
+  }
+  if (input.english) {
+    if (!["A2", "B1", "B2", "C1", "C2"].includes(input.english)) throw new HttpError(400, "Pick a CEFR level.");
+    q.english = input.english as "A2";
+  }
+  await r.updateCandidate(cfg.tenantId, candidateId, { quality: q });
+  await audit(r, actor, "QUALITY_SIGNAL_SET", candidateId, `codility=${q.codility?.score ?? "-"} english=${q.english ?? "-"}`);
+}
+
+/** Bench roll-off sync (ERP → ATS): engineers rolling off client work join the pool as internal supply. */
+export async function upsertBenchRolloff(r: Repo, cfg: TenantConfig, input: { employeeRef: string; fullName: string; email: string; headline: string; yearsExperience: number; skills: string[]; rolloffDate: string; cvText?: string }) {
+  if (!cfg.features.benchSupply) throw new HttpError(404, "Bench sync is not enabled for this tenant.");
+  const emailNorm = normalizeEmail(input.email);
+  if (!emailNorm) throw new HttpError(400, "email is required");
+  const existing = (await r.findCandidateByContact(cfg.tenantId, emailNorm, null))[0];
+  const at = now();
+  if (existing) {
+    await r.updateCandidate(cfg.tenantId, existing.candidateId, { supply: { type: "internal_bench", rolloffDate: input.rolloffDate, agency: null }, availability: "available" });
+    return { candidateId: existing.candidateId, created: false };
+  }
+  const pages = textToPages(input.cvText || `${input.headline}\nSkills: ${input.skills.join(", ")}\n${input.yearsExperience} years of experience.`);
+  const c: Candidate = {
+    candidateId: uid("cand").toUpperCase().replace("CAND_", "C-"),
+    tenantId: cfg.tenantId,
+    requisitionIds: [],
+    fullName: input.fullName.trim(),
+    headline: input.headline,
+    yearsExperience: input.yearsExperience,
+    location: "Ho Chi Minh City",
+    languages: ["vi", "en"],
+    podId: undefined,
+    exclusivityLock: false,
+    confidentialityTier: "standard",
+    source: "manual",
+    pages,
+    appliedAt: at,
+    email: input.email,
+    phone: null,
+    emailNorm,
+    phoneNorm: null,
+    skills: input.skills,
+    consent: { status: "verified", at },
+    availability: "available",
+    sources: [{ board: "bench_erp", ref: input.employeeRef, at }],
+    supply: { type: "internal_bench", rolloffDate: input.rolloffDate, agency: null },
+    extraction: extractionCoverage(pages),
+    createdBy: "system:bench_erp",
+    updatedAt: at,
+  };
+  await r.createCandidate(c);
+  await r.audit({ tenantId: cfg.tenantId, actorId: "system:bench_erp", role: "system", action: "BENCH_ROLLOFF_SYNCED", target: c.candidateId, detail: `ref=${input.employeeRef} rolloff=${input.rolloffDate}` });
+  return { candidateId: c.candidateId, created: true };
 }

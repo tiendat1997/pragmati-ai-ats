@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can, canSeeCandidate, canSeeRequisition } from "@pragmati/core";
-import { addNoteAction, addToRequisitionAction } from "@/app/actions";
+import { addNoteAction, addToRequisitionAction, setQualityAction } from "@/app/actions";
+import { CollisionBanner, IngestBadge, PodLockBadge, QualityStrip, SupplyTag } from "@/components/signals";
+import { podLock } from "@/lib/workflow";
 import { AppShell } from "@/components/AppShell";
 import { ActionForm, Submit } from "@/components/ui";
 import { requireTenantUser } from "@/lib/auth";
@@ -25,6 +27,7 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
   const notes = await r.listNotes(cfg.tenantId, id, actor.podId);
   const openReqs = reqs.filter((q) => q.status === "open" && !apps.some((a) => a.requisitionId === q.requisitionId) && canSeeRequisition(actor, q));
   const showContacts = can(user.role, "candidate.manage");
+  const lock = await podLock(r, cfg, id, actor.podId ?? null, c.availability);
   return (
     <AppShell user={user} active="/candidates" title={c.fullName} actions={<span className={`chip ${c.availability === "placed" ? "info" : "ok"}`}>{c.availability ?? "available"}</span>}>
       <div className="row small">
@@ -35,8 +38,14 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
         {c.consent?.status === "verified" ? <span className="chip ok">Consent verified</span> : <span className="chip warn">Consent not verified (job-board export)</span>}
         {c.exclusivityLock && <span className="chip lock">Exclusive to {podLabel(cfg, c.podId)}</span>}
         {c.confidentialityTier === "exec_band_L9" && <span className="chip bad">Confidential · exec_band_L9</span>}
-        {otherPods > 0 && <span className="chip warn">Active in {otherPods} other pod pipeline(s)</span>}
+        {otherPods > 0 && !lock && <span className="chip warn">Active in {otherPods} other pipeline(s)</span>}
+        <SupplyTag c={c} />
+        <QualityStrip c={c} />
+        <PodLockBadge lock={lock} />
+        {cfg.features.blindCvRedactor && can(user.role, "shortlist.share") && <Link className="btn sm primary" href={`/candidates/${c.candidateId}/blind`}>1-Click Blind CV</Link>}
       </div>
+      <CollisionBanner lock={lock} />
+      {c.quality?.codility && !c.quality.codility.pass && <div className="lockbanner"><strong>Quality gate:</strong> failed Codility ({c.quality.codility.score}/100) — do not pitch to a client without a re-test.</div>}
       <div className="two">
         <div className="stack">
           <div className="card card-b">
@@ -54,7 +63,7 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
           <div className="card card-b">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <h3>CV</h3>
-              <span className="chip">Parsed {c.pages.filter((p) => p.text.trim()).length}/{c.pages.length} pages · {c.pages.reduce((s, p) => s + p.text.length, 0).toLocaleString()} chars</span>
+              <IngestBadge c={c} />
             </div>
             <div className="stack" style={{ marginTop: 8 }}>
               {c.pages.map((p) => (
@@ -89,6 +98,21 @@ export default async function CandidatePage({ params }: { params: Promise<{ id: 
               </ActionForm>
             )}
           </div>
+          {cfg.features.qualitySignals && can(user.role, "candidate.manage") && (
+            <div className="card card-b">
+              <h3>Quality signals</h3>
+              <p className="small muted">Codility ≥ 60 = pass. English on the CEFR scale (C1+ = client-ready).</p>
+              <ActionForm action={setQualityAction} className="row">
+                <input type="hidden" name="candidateId" value={c.candidateId} />
+                <input className="input" name="codility" type="number" min={0} max={100} placeholder="Codility score" defaultValue={c.quality?.codility?.score ?? ""} style={{ width: 150 }} />
+                <select className="input" name="english" defaultValue={c.quality?.english ?? ""} style={{ width: 150 }}>
+                  <option value="">English level…</option>
+                  {["A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+                <Submit className="btn sm">Save</Submit>
+              </ActionForm>
+            </div>
+          )}
           <div className="card card-b">
             <h3>Notes <span className="chip lock small">🔒 {actor.podId ? `${podLabel(cfg, actor.podId)} only` : "talent team only"}</span></h3>
             {can(user.role, "notes.write") && (
